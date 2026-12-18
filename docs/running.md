@@ -1,0 +1,96 @@
+# Running Workflows
+
+> Run an Arazzo workflow from the page with <rapi-flow>, against the real API, the in-browser mock or a mock server, and which Arazzo features run.
+
+## Running a workflow
+
+The run panel under the diagram has the workflow's inputs (filled with their defaults), the credentials fields when the element is standalone, and **Run workflow**. While it runs, the step whose request is in flight is highlighted; each finished step adds a row to the **Execution Log**: its number, step, method and URL, HTTP status, how long it took and ✓ or ✗, and it opens to show the whole URL, the failed check, the request and the response. A row opens by itself when its step failed or when you click the step in the diagram; **Expand all** and **Collapse all** open or close every row. The workflow's outputs appear as JSON at the end.
+
+Above **Run workflow**, the panel says where the run's requests go, for each API the workflow calls: the in-browser mock of a paired element, the server selected in a paired element, `server-url`, or else the first server in the spec.
+
+Runs call the API from the reader's browser, as **Try** does, so a real API must allow cross-origin requests from the docs site.
+
+To change each request of a run, such as adding a header or signing it, or to read each response, give the element [hooks](/docs/hooks/).
+
+## Running against a mock
+
+A workflow is easiest to show and test before the API exists, or without touching real data.
+
+### The in-browser mock
+
+Turn on [`mock-server`](https://rapidocui.com/docs/rapidoc/mocking/in-browser/) on the paired elements. Every request of the run to their APIs is answered in the page from the OpenAPI spec's examples and schemas; the Execution Log's heading reads "Execution Log (mocked responses)" when every response was mocked; when only some were (a source with no mocking element), those entries say "mocked response" when opened. The mock answers 200 unless told otherwise: for APIs that answer 201 or 204, set `mock-server-status-code=""` on the element, so each operation gets its first 2xx response and the workflow's `$statusCode == 201` checks pass.
+
+```html
+<rapi-flow arazzo-url="/specs/petstore.arazzo.yaml" for="thedoc"></rapi-flow>
+<rapi-doc id="thedoc" spec-url="/specs/petstore.yaml" mock-server="true"></rapi-doc>
+```
+
+The run panel then has a **Mock Response Status** table: the status codes the mock answers with during that run, one row per step and an **Every step** row for the others.
+
+- Empty: the element's own setting (`mock-server-status-code`: 200 by default, the operation's first 2xx response when it is empty).
+- One code in the **Every step** row, such as `404`: every request of the run gets it. In the sample `adoptPet` workflow, a 404 on the first step takes its `onFailure` branch and ends the run.
+- A code on one step, such as `503, 200` on `placeOrder`: that step's first attempt gets 503 and its retry gets 200, while the other steps succeed. With several codes, a step takes the next code on each attempt, in turn; `random:200, 500` picks one at random for each attempt instead.
+- A step's [`x-mock-server-status-code`](/docs/extensions/#mock-status-codes-x-mock-server-status-code) in the Arazzo spec fills its row, so a workflow can ship with the failure scenario it demonstrates.
+
+The table sets each paired element's mock for that run only, per operation of its API, and puts the previous setting back afterwards. Pages can fill it from a script through the `statusCodes` property: `flow.statusCodes = { "*": "200", placeOrder: "503, 200" }`. A key set there, even to `""`, wins over the step's extension.
+
+### A mock server
+
+To run against a mock that behaves more like the real API (request validation, generated data, OAuth scope checks), start [`rapidoc mock`](https://mock.rapidocui.com/docs/getting-started/quickstart/) and point the run at it:
+
+```html
+<rapi-flow arazzo-url="/specs/petstore.arazzo.yaml" spec-url="/specs/petstore.yaml"
+           server-url="http://localhost:4010/petstore" server-is-mock="true"></rapi-flow>
+```
+
+Or list the mock as a server in the OpenAPI spec and pick it in the paired element's server list. With OAuth, sign in through **Authorize** in `<rapi-doc>`, or paste a token into the standalone credentials field; the mock checks it like the real API would.
+
+With `server-is-mock="true"`, the same **Mock Response Status** table works here: each step's codes are sent as `Prefer: code=<status>`, which `rapidoc mock` honors. Without it, and with no paired element mocking, the table is not shown, since a real API ignores the header.
+
+## Viewing a recorded run
+
+A run of [`rapidoc flow run`](/docs/ci/) in CI can be looked at in any page with `<rapi-flow>`. Set `report-url` to the run's `report.json` or `run.har`:
+
+```html
+<rapi-flow arazzo-url="/workflows/checkout.arazzo.yaml"
+           report-url="/ci/flow-results/report.json"></rapi-flow>
+```
+
+The run panel is then the **Recorded run**: how the workflow ended, when, and every attempt's request and response. The diagram shows each step passed (green), failed (red) or not reached (faded), and its number of attempts. Clicking a step opens its entries in the log. The inputs form is hidden, since the recorded run used the inputs shown in it.
+
+**Run live** sets the recorded run aside: the panel is the **Live run**, with the inputs form, and runs in the browser as usual. Switching workflows stays live. **Show recorded run** brings the recording back. The two never mix: the diagram's colors always belong to the run the panel shows.
+
+| | Recorded run | Live run |
+| :--- | :--- | :--- |
+| Ran in | `rapidoc flow run`, in CI or on your machine | This page |
+| Requests went to | `--server`, `--mock` or the specs' servers, from that machine | The paired element's server or mock, `server-url`, or the spec's server, from the browser |
+| Kept in | `report.json`, `run.har`, `report.html` | The run panel, until the page reloads |
+
+A report holds every workflow of a run: the element shows the run of the workflow it shows, matched by workflow id and, when several files have one of that id, by the Arazzo file's path. `report.json` has more than `run.har`: the inputs, the outputs and the steps a run never reached. `junit.xml` isn't read: it holds no requests or responses.
+
+The dropdown above the diagram, labelled **Workflow**, picks one of the document's workflows. With a report, the workflow picker marks each workflow with how its run ended: ✓ passed, ✗ failed (the API's answer broke a check), ⚠ could not run (missing inputs, a server it can't reach, something in the file that can't run: it never got to test the API), – not reached, ○ not in the report (a run of some of the file's workflows, such as `flow run -w`), and they are counted: in the list, under **Workflow run report**, the report's file name and when the run started, a row per result (✓ 1 passed, ✗ 1 failed, ○ 14 not in the report); after the dropdown, on one line with the file name and the time. A workflow the report has no run of says so above its diagram, so a report of a few workflows doesn't read as the rest failing. To keep every workflow in sight, set `workflow-list="side"`: the workflows are listed, numbered in the document's order, in a column headed **Workflows** beside the diagram, each with its summary and its mark, and the dropdown goes away. The heading and the report's count stay at the top of the column while its rows scroll. Where the element is narrower than 720px, the dropdown comes back in its place. The column takes some 15rem from the diagram, so the default dropdown suits an element paired side by side with `<rapi-doc>`; the list suits a page of its own about one Arazzo file. Picking a workflow either way fires `workflow-change`. A page that offers the workflows itself, as `report.html` does with its cards, sets `workflow-list="none"`: the element shows no picker, only the workflow's id, and the page sets `workflow-id`.
+
+With `allow-report-drop="true"`, a report file dropped on the element is shown the same way. A page that has the report already, as text or parsed, calls `showReport(report, name)`. With `allow-run="false"`, the panel shows only the recorded run, as `report.html` does.
+
+## What runs
+
+| Arazzo feature | Runs |
+| :--- | :--- |
+| `inputs`, `outputs`, step `outputs` | Yes |
+| `$inputs`, `$steps.<id>.outputs`, `$workflows.<id>.outputs`, `$response.body#/pointer`, `$response.header`, `$statusCode` | Yes |
+| `successCriteria` with simple conditions (`==`, `!=`, `<`, `>`, `&&`, `||`) | Yes |
+| `regex` criteria, and `jsonpath` criteria with an RFC 9535 query (`$.items[?@.price < 10]`) | Yes |
+| `onSuccess` / `onFailure`: `end`, `goto`, `retry` with `retryAfter` and `retryLimit` | Yes |
+| `requestBody` with payload and replacements | Yes |
+| `xpath` criteria | Not yet |
+| [`x-security`](/docs/extensions/#credentials-in-the-workflow-x-security) on a workflow or step: API key, HTTP Basic, bearer | Yes |
+| `x-security` with HTTP Digest | No |
+| `x-allowReserved` on a step's query parameter, and the OpenAPI parameter's `allowReserved` | Yes |
+| [`x-operation`](/docs/extensions/#calls-outside-the-api-sources-x-operation): a step that calls a URL outside the sources | Yes |
+| A step that calls another workflow of the same document (`workflowId`), its parameters as that workflow's inputs and its outputs as `$outputs.<name>` | Yes |
+| A step that calls a workflow of another Arazzo document (`$sourceDescriptions.<name>.<workflowId>`, where `<name>` is a `type: arazzo` source), shared between files like a login | Yes |
+| Actions that go to another workflow, AsyncAPI sources | Not yet |
+
+A `type: arazzo` source is loaded relative to the file that names it, with its own OpenAPI sources and its own Arazzo sources, up to 16 files deep; a file that loads a file that loads it back is reported. Its workflow runs as a call within one file does, its steps resolved against its own file's sources. Its OpenAPI sources are the run's too: one that is the same file as a source already loaded shares that source's name and server, so a login file over the same API needs nothing more. The diagram labels the step with the other file and the workflow (`workflow ▸ auth.arazzo.yaml › login`); clicking it opens that file at that workflow, with a **Back to** button above the diagram that returns to the calling workflow.
+
+A `jsonpath` criterion holds when its query selects anything in the `context` value. A step that calls a workflow succeeds when that workflow does; its own steps show in the Execution Log only as the calling step. A step without `successCriteria` succeeds on a 2xx status; the first matching action runs; a run in the page stops after 50 steps (`rapidoc flow run` after `--max-steps`, 2,000 by default). `$workflows.<id>.outputs` reads a workflow that has run: `rapidoc flow run` runs a workflow's `dependsOn` first, while the page and an exported MCP server run one workflow at a time, where a step that reads a workflow that has not run fails and says so. A workflow that uses something not supported yet is still drawn, with a note that explains why it can't run.

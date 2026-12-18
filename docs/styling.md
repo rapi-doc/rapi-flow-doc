@@ -1,0 +1,39 @@
+# Slots & Styling
+
+> Put your own markup in <rapi-flow>, style it with CSS parts, and read its properties.
+
+Every attribute, method and event of `<rapi-flow>` is on its [API reference](/docs/reference/) page, read from the element's source. All its events bubble and cross the shadow boundary (`composed`).
+
+## Slots
+
+Put your own markup at the top or bottom of the element with `slot="header"` or `slot="footer"`: a logo, a title, a server switch, links. It stays in the page's DOM, so the page's CSS styles it and its scripts find it, and it scrolls with the diagram. Its spacing is yours: the element adds none around it.
+
+```html
+<rapi-flow arazzo-url="/workflows/ship-a-parcel.arazzo.yaml" for="thedoc">
+  <div slot="header">
+    <img src="/logo.svg" alt="Rapid Parcels" height="28">
+  </div>
+  <p slot="footer">Questions? <a href="/support">Contact support</a>.</p>
+</rapi-flow>
+```
+
+| Slot | Where |
+| :--- | :--- |
+| `header` | At the top, above the card with the Arazzo spec's URL and API sources. |
+| `footer` | At the bottom, below the run panel. |
+
+The [rapi-flow example](https://rapidocui.com/examples/arazzo) puts the `<rapi-flow>` logo and its Real / Mock server switch in the header slot; the [multi-API example](https://rapidocui.com/examples/arazzo-multi), the Rapid Parcels logo.
+
+## Styling
+
+`theme` and `color-scheme` work as on `<rapi-doc>`, and the element reads the same [CSS custom properties](https://rapidocui.com/docs/rapidoc/theming/overview/). Its CSS parts: `mcp-export`, `document` (the card with the URL and the API sources), `sources`, `url`, `url-form`, `url-input`, `url-load`, `url-error`, `header`, `back` (the **Back to** button after opening a workflow of another Arazzo file from a step), `title`, `select-label` (the dropdown with its **Workflow** label), `select`, `description`, `view-toggle`, `workflow-list` (the list of workflows of `workflow-list="side"`), `report-tally` (with a report, the report's file name, when the run started, and how many of the listed workflows passed, failed and aren't in it, under the list's heading and after the dropdown), `not-run` (above the diagram, when the report has no run of the workflow), `diagram`, `run`, `run-inputs`, `run-target` (where a live run sends its requests), `run-live` and `run-recorded` (the buttons that switch between a live run and a report's recorded run), `run-report` (the note on how the recorded run ended), `run-button`, `run-stop`, `log-toggle` (the Execution Log's Expand all / Collapse all button), `message`, `problems`.
+
+```css
+rapi-flow::part(diagram) {
+  max-height: 32rem;
+}
+```
+
+## Properties
+
+The element also exposes `arazzoDocument` (the parsed document), `workflowRuntimeSource`, which a paired `<rapi-doc>` uses to add workflow tools to its [MCP export](https://rapidocui.com/docs/mcp/server/#workflows-as-tools), the `statusCodes` property that fills the Mock Response Status table (see [Running against a mock](/docs/running/#running-against-a-mock)), and the `hooks` property that changes each request of a run and reads each response (see [Request and Response Hooks](/docs/hooks/)).

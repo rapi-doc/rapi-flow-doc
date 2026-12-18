@@ -1,0 +1,103 @@
+# Request and Response Hooks
+
+> Change each request of a workflow run, such as signing it, read each response, and supply credentials, with one JavaScript module that works in <rapi-flow> and in rapidoc flow run.
+
+Hooks are three functions in a JavaScript module. The same module works in the browser, with `<rapi-flow>`, and in CI, with `rapidoc flow run`, because both call it from the same workflow runner.
+
+| Hook | Called | Can do |
+| :--- | :--- | :--- |
+| `beforeRequest(ctx)` | Before each request, retries included, after the credentials are applied | Change `ctx.request` in place (URL, headers, body), for instance to sign it. Return `false` to stop the run: the step fails as "stopped by beforeRequest". |
+| `afterResponse(ctx)` | After each response and its success criteria | Read only: log, measure or save bodies. It gets copies, so it can't change the response or turn a failure into a pass. |
+| `authenticate(info)` | The first time a step needs a security scheme's credentials, and again after a 401 | Return the credentials: `{ token }`, `{ apiKey }` or `{ username, password }`. See [Credentials from a hook](#credentials-from-a-hook). |
+
+All three may be async. A hook that throws fails its step and ends the workflow, with the hook's error as the reason, in the run panel and in the reports.
+
+## The context
+
+`beforeRequest` gets:
+
+| Field | What it holds |
+| :--- | :--- |
+| `workflowId`, `stepId`, `attempt` | Which step this is; `attempt` counts retries from 1. |
+| `operation` | The step's operation: `source`, `method`, `path` (or `url` for an `x-operation` step). |
+| `inputs` | The workflow's inputs (a copy). |
+| `request` | `{ url, method, headers, body }` as it will be sent. `body` is the text sent, such as the JSON. |
+
+`afterResponse` gets the same, plus:
+
+| Field | What it holds |
+| :--- | :--- |
+| `response` | `{ status, headers, body }`, the body parsed when it's JSON. |
+| `outcome` | `success` or `failure`, from the step's success criteria. |
+| `failedCriterion` | The criterion that failed, if any. |
+| `outputs` | The step's outputs, when it succeeded. |
+| `checks` | The [response checks](/docs/ci/#response-checks) of `rapidoc flow run`, each `{ check, passed, severity, message }`; empty in the browser. |
+
+A step of a workflow that a step calls also has `calledFrom: { workflowId, stepId }`.
+
+## Credentials from a hook
+
+Most runs need no hook for credentials: a fixed token comes from `RAPIDOC_FLOW_AUTH_<SCHEME>` in CI or from a paired `<rapi-doc>` in the browser, and a login step whose output feeds [`x-security`](/docs/extensions/) shows on the diagram. `authenticate` covers what those can't, such as a token from an identity provider or a vault, or one that expires during the run.
+
+It gets `{ schemeId, scheme, source, workflowId, reason }`. `reason` is `"start"` the first time a run needs that scheme; what it returns is kept and used by every workflow of the run. When a request with those credentials gets HTTP 401, it is called again with `reason: "unauthorized"`, and the request is sent once more with what it returns; a second 401 fails the step as usual, and the resend doesn't count as a retry. Returning nothing leaves the credentials to the environment or the paired element.
+
+```js title="flow-hooks.js"
+export async function authenticate({ schemeId, reason }) {
+  if (schemeId !== "bearerAuth") return undefined;
+  return { token: await fetchToken({ fresh: reason === "unauthorized" }) };
+}
+```
+
+A step with `x-security` sets its own credentials, so `authenticate` isn't called for it. What the hook returns is masked in the terminal and in every output file, like any credential.
+
+## Writing the module
+
+```js title="flow-hooks.js"
+export async function beforeRequest(ctx) {
+  // Sign every request to the payments API
+  if (ctx.operation.source === "payments") {
+    ctx.request.headers["X-Signature"] = await sign(ctx.request.method, ctx.request.url, ctx.request.body);
+  }
+}
+
+export function afterResponse(ctx) {
+  console.log(`${ctx.stepId} → ${ctx.response.status} (${ctx.outcome})`);
+}
+```
+
+Named exports and a default export with the functions both work. A hook that uses only `ctx` behaves the same in both places; one that reads `process.env` or `window` does not.
+
+## In CI
+
+Pass the module with `--hooks`, or set `RAPIDOC_FLOW_HOOKS`:
+
+```bash
+rapidoc flow run checkout.arazzo.yaml --hooks ./flow-hooks.js
+```
+
+A module that can't be loaded, or that exports none of the three hooks, stops the run with exit code 3. The HAR file records each request after `beforeRequest`, so it shows what was sent.
+
+## In the browser
+
+Set the module on the element's `hooks` property:
+
+```html
+<script type="module">
+  import * as hooks from "./flow-hooks.js";
+  document.querySelector("rapi-flow").hooks = hooks;
+</script>
+```
+
+A page that prefers events gets the same calls as two events, with the context as `e.detail`. Both are fired after the `hooks` property's functions:
+
+- `before-step`: before each request. `e.preventDefault()` stops the run, like `beforeRequest` returning `false`.
+- `step-end`: after each response and its success criteria.
+
+```js
+const flow = document.querySelector("rapi-flow");
+flow.addEventListener("before-step", (e) => {
+  e.detail.request.headers["X-Request-Id"] = crypto.randomUUID();
+});
+```
+
+Anything a hook uses in the browser, such as a signing key, is visible to the reader. Use hooks there only with keys the reader may see.
