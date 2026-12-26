@@ -1,0 +1,47 @@
+# RapiFlow
+
+> Draw the workflows of an Arazzo spec as a diagram next to your API reference with <rapi-flow>, run them in the browser against the API or a mock, and test them in CI with rapidoc flow run.
+
+An API reference shows operations one at a time. Integrators also need the order: find a pet, check it, order it, read the order back. [Arazzo](https://spec.openapis.org/arazzo/latest.html) describes those sequences, and `<rapi-flow>` draws them: one box per step, linked to its operation, the values each step passes on, and the success and failure branches. Readers can run a workflow from the page and watch each step answer.
+
+> **Tip: See it running**
+> The [RapiFlow page](https://rapidocui.com/rapi-flow/) plays one workflow through every feature, the [RapiFlow example](https://rapidocui.com/examples/arazzo) puts a diagram next to a full API reference and runs it against the in-browser mock, and the [multi-API example](https://rapidocui.com/examples/arazzo-multi) pairs it with one `<rapi-doc-mini>` per API.
+
+## Load it
+
+`<rapi-flow>` is a separate bundle, `rapidoc-flow-min.js` (`import 'rapidoc/flow'` with a bundler), so pages that only use `<rapi-doc>` don't download it. It carries its own copy of Lit and the Arazzo runtime; `rapidoc-min.js` carries no Arazzo code. The [Quickstart](/docs/quickstart/) puts both on a page and runs a workflow against the in-browser mock.
+
+## Standalone or paired
+
+- **Paired** (`for="<id>"`): the element uses that `<rapi-doc>`'s OpenAPI spec, its selected server and the credentials entered in its Authentication section. Clicking a step scrolls the reference to the step's operation. If the `<rapi-doc>` has `mock-server="true"`, runs go to the in-browser mock. A workflow that calls several APIs can be paired with one element per API (see [one element per API](/docs/pairing/#one-element-per-api)).
+- **Standalone**: the element loads each OpenAPI source of the Arazzo spec itself (`openapi-url` replaces the first one's URL) and shows its own credentials fields, one per security scheme of the loaded specs. Values typed there stay in the page. A paired element's sources get no fields: it has its own.
+
+## In a developer portal
+
+`@rapidoc/portal` draws workflows in docs pages with the `{% workflow document="…" id="…" %}` Markdoc tag: the diagram is rendered as static SVG at build time, and `rapidoc-flow-min.js` loads only when a reader clicks **Run workflow**. The portal build also turns each workflow into an MCP tool for `rapidoc serve`'s `/mcp` endpoint.
+
+## For AI agents
+
+With `mcp="true"`, `<rapi-flow>` shows an **Export MCP Server** button. It downloads an MCP server with one tool for each workflow in the file that RapiFlow can run, and none for the API's single operations: the workflow's inputs are the tool's arguments, and its outputs the result. You choose the tools by what you put in the Arazzo file. See [Workflows as tools](https://rapidocui.com/docs/mcp/server/#workflows-as-tools).
+
+## In CI
+
+The same Arazzo file is an API test. [`rapidoc flow run`](/docs/ci/) runs its workflows from a terminal or a CI job with the runner the page uses, checks each response against the OpenAPI spec, and exits with a code the job can act on. It can start a stateful mock for the run (`--mock`), and it writes the results as CTRF, JUnit XML, HAR and one HTML page that shows the failed step on the diagram. [`rapidoc validate`](/docs/validating/) checks the file first, without sending a request.
+
+## Learn more
+
+<CardGrid>
+  <LinkCard title="Quickstart" href="/docs/quickstart/" description="One HTML file: a workflow drawn next to its reference, run against the in-browser mock." />
+  <LinkCard title="Your First Arazzo File" href="/docs/first-arazzo-file/" description="Write a short workflow beside your OpenAPI file, check it and run it." />
+  <LinkCard title="Pairing with <rapi-doc>" href="/docs/pairing/" description="API sources, one element per API, and links to a step." />
+  <LinkCard title="Running workflows" href="/docs/running/" description="Run a workflow from the page, against the API or a mock, and what runs." />
+  <LinkCard title="Animating workflows" href="/docs/animation/" description="Play a workflow through its diagram, its success path or a story you choose, without sending a request." />
+  <LinkCard title="Embedding in posts" href="/docs/embedding/" description="A workflow alone in a blog post or tutorial, or as an animated image where scripts are blocked." />
+  <LinkCard title="Running in CI" href="/docs/ci/" description="Workflows as API tests: rapidoc flow run, response checks, reports, the GitHub action." />
+  <LinkCard title="Validating Arazzo" href="/docs/validating/" description="What rapidoc validate checks in an Arazzo file, before a request is sent." />
+  <LinkCard title="Standards and conformance" href="/docs/conformance/" description="Arazzo 1.0 and 1.1, CTRF, JUnit, HAR, SARIF, and the conformance suite's results." />
+  <LinkCard title="Other Arazzo tools" href="/docs/compare/" description="RapiFlow next to other validators and runners, with what it doesn't do yet." />
+  <LinkCard title="Arazzo extensions" href="/docs/extensions/" description="x-security, x-operation, x-allowReserved and x-mock-server-status-code." />
+  <LinkCard title="API Reference" href="/docs/reference/" description="Every attribute, method and event, read from the element's source." />
+  <LinkCard title="Slots & Styling" href="/docs/styling/" description="Your own header and footer, CSS parts and properties." />
+</CardGrid>

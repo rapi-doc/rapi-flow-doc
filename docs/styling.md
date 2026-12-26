@@ -1,0 +1,59 @@
+# Slots & Styling
+
+> Put your own markup in <rapi-flow>, style it with CSS parts, and read its properties.
+
+Every attribute, method and event of `<rapi-flow>` is on its [API reference](/docs/reference/) page, read from the element's source. All its events bubble and cross the shadow boundary (`composed`).
+
+## Slots
+
+Put your own markup at the top or bottom of the element with `slot="header"` or `slot="footer"`: a logo, a title, a server switch, links. It stays in the page's DOM, so the page's CSS styles it and its scripts find it, and it scrolls with the diagram. Its spacing is yours: the element adds none around it.
+
+```html
+<rapi-flow arazzo-url="/workflows/ship-a-parcel.arazzo.yaml" for="thedoc">
+  <div slot="header">
+    <img src="/logo.svg" alt="Petstore" height="28">
+  </div>
+  <p slot="footer">Questions? <a href="/support">Contact support</a>.</p>
+</rapi-flow>
+```
+
+| Slot | Where |
+| :--- | :--- |
+| `header` | At the top, above the source panel (the Arazzo spec's URL and API sources, with `show-source-panel="true"`). |
+| `footer` | At the bottom, below the run panel. |
+
+The [rapi-flow example](https://rapidocui.com/examples/arazzo) puts the `<rapi-flow>` logo and its Real / Mock server switch in the header slot; the [multi-API example](https://rapidocui.com/examples/arazzo-multi), the Petstore logo.
+
+## Styling
+
+`theme` and `color-scheme` work as on `<rapi-doc>`, and the element reads the same [CSS custom properties](https://rapidocui.com/docs/rapidoc/theming/overview/). Its CSS parts are named for the area they belong to, as the attributes are: the parts of the run panel start with `run-`, those of the animation with `animation-`.
+
+Like `<rapi-doc>`'s, every button also has the part `btn` and its style, `btn-primary` or `btn-outline`; every text field has `textbox`; and every heading has `heading` and its level, `heading-2` to `heading-4`. One rule styles all of them, in both elements:
+
+```css
+rapi-flow::part(btn),
+rapi-doc::part(btn) {
+  border-radius: 999px;
+}
+```
+
+| Area | Parts |
+| :--- | :--- |
+| Source panel (`show-source-panel="true"`) | `source-panel`, `arazzo-url` (the Arazzo spec's URL as text), `openapi-url` (each OpenAPI spec's URL), `source-list` (the list of API sources, when there are several) |
+| Loading by URL (`allow-arazzo-url-load="true"`) | `arazzo-url-form`, `arazzo-url-input`, `arazzo-url-load` (the **Load** button), `arazzo-url-error` |
+| The workflow's header | `workflow-header` (the row above the diagram), `workflow-picker` (the dropdown with its **Workflow** label), `workflow-select` (the dropdown), `workflow-title`, `workflow-description`, `view-picker` (the Minimal / Compact / Expanded buttons, with `show-view-picker="true"`), `back-button` (**Back to**, after opening a workflow of another Arazzo file from a step), `mcp-export` |
+| Sidebar (`workflow-picker="sidebar"`) | `workflow-list` |
+| Diagram | `diagram`, `message`, `problems` |
+| Run panel | `run-panel`, `run-inputs` (the inputs form), `run-target` (where a live run sends its requests), `run-button`, `run-stop`, `run-clear` (**Clear logs**), `run-log-toggle` (the Execution Log's **Expand all** / **Collapse all**) |
+| Recorded runs (`report-url`) | `report-tally` (the report's file name, when the run started, and how many of the listed workflows passed, failed and aren't in it), `not-run` (when the report has no run of the workflow), `run-live` and `run-recorded` (the buttons that switch between a live run and the recorded one), `run-report` (how the recorded run ended) |
+| [Animation](/docs/animation/#styling) | `animation`, `animation-label`, `animation-caption`, `animation-play`, `animation-replay`, `animation-speed`, `animation-pointer`, `animation-dot` |
+
+```css
+rapi-flow::part(diagram) {
+  max-height: 32rem;
+}
+```
+
+## Properties
+
+The element also exposes `arazzoDocument` (the parsed document), `workflowRuntimeSource`, which a paired `<rapi-doc>` uses to add workflow tools to its [MCP export](https://rapidocui.com/docs/mcp/server/#workflows-as-tools), the `statusCodes` property that fills the Mock Response Status table (see [Running against a mock](/docs/running/#running-against-a-mock)), and the `hooks` property that changes each request of a run and reads each response (see [Request and Response Hooks](/docs/hooks/)).

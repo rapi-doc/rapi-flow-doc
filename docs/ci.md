@@ -1,0 +1,354 @@
+# Running in CI
+
+> Run Arazzo workflows as API tests from the command line with rapidoc flow run, in any CI system, against a real API or rapidoc mock.
+
+`rapidoc flow run` runs the workflows of Arazzo files against an API and exits with a code a CI job can act on. It uses the same runner as the run panel of `<rapi-flow>`, so a workflow takes the same steps in the page and in CI. CI also checks each response against the OpenAPI spec ([response checks](#response-checks)).
+
+With no server of your own, run it against a mock:
+
+```bash
+npx -p @rapidoc/cli -p @rapidoc/mock rapidoc flow run coffee-order.arazzo.yaml --mock --output-dir flow-results
+```
+
+```text
+coffee-order.arazzo.yaml
+
+   orderCoffee
+     ok   pickDrink  GET /coffee/drinks  200  28 ms
+     FAIL placeOrder  POST /coffee/orders  201  11 ms
+         the HTTP 201 body of placeOrder doesn't match its schema: / has a field "size" the schema doesn't describe
+   error: orderCoffee failed: at step placeOrder: the HTTP 201 body of placeOrder doesn't match its schema: / has a field "size" the schema doesn't describe
+
+Workflows: 0 passed, 1 failed (1 run, 0.2 s)
+Report: flow-results/report.json
+HTML: flow-results/report.html
+JUnit: flow-results/junit.xml
+HAR: flow-results/run.har
+```
+
+This run found a real mistake: the order comes back with a `size` that its OpenAPI spec doesn't describe. Both files are samples: [`coffee-order.arazzo.yaml`](https://rapidocui.com/specs/coffee-order.arazzo.yaml) and [`coffee-shop.yaml`](https://rapidocui.com/specs/coffee-shop.yaml).
+
+Against a real API, name its server:
+
+```bash
+npx @rapidoc/cli flow run checkout.arazzo.yaml --server api=https://staging.example.com
+```
+
+Without files, in a portal folder, it runs the `workflows:` listed in `rapidoc.config.yaml`, and each source description is read from the portal API it maps to.
+
+## Checking the files first
+
+`rapidoc validate checkout.arazzo.yaml` checks an Arazzo file without sending a request: the document against the Arazzo 1.0 or 1.1 schema, its runtime expressions (`$steps.placeOrder.output.id` for `.outputs.`, a step, output or input that does not exist) and that each step's operation is in its OpenAPI document. Each problem comes with its file, line and column, also as JSON or SARIF: see [`rapidoc validate`](https://rapidocui.com/docs/cli/validate/#arazzo-documents).
+
+`flow run` checks the expressions and the operations before it runs: a workflow with such a mistake does not run, and the run ends with code 3.
+
+## Where requests go
+
+Each source description's requests go to the first server of its OpenAPI document. `--server <source>=<url>` sends them somewhere else, such as a staging API or a mock:
+
+```bash
+rapidoc mock &
+rapidoc flow run --server shipments=http://localhost:4010/shipments
+```
+
+A spec with no absolute server URL needs `--server` for its source. Without it, the run stops with exit code 3 and names the option to pass. A `--server` name that is no source description of the files run is a wrong command line (exit code 2, with the name it may have meant), so a typo can't send the run to the spec's own server.
+
+A source name means one OpenAPI document across the files of a run. When two files give different documents the same name, the second file's source goes by `<file>_<name>` in `--server`, the reports and the HAR file: with `users.arazzo.yaml` and `orders.arazzo.yaml` both naming a source `api`, the second is `orders_api`.
+
+A step can call a workflow of another Arazzo file (a `type: arazzo` source description). That file's OpenAPI sources join the run: one that is the same file as a source of the calling file keeps the calling file's name, so the same `--server` covers it; another whose name is taken becomes `<arazzo source>_<name>` (`--server auth_users=…`). The workflows of a called file run only when a step calls them: they are not tests of their own in the reports.
+
+### Against the mock, with no server
+
+`--mock` starts [RapiMock](https://mock.rapidocui.com/) in the same process, on a free port, for every source without `--server`, and runs against it. The workflows then run on every pull request, before the API is deployed, and a step's request or criteria that no longer fit the OpenAPI document fail:
+
+```bash
+rapidoc flow run checkout.arazzo.yaml --mock --output-dir flow-results
+```
+
+The mock keeps state, so a step that creates something and a later step that reads it back work as against a real API; a `mock.config.yaml` beside a spec or in the current folder corrects what it worked out, as for `rapidoc mock --stateful`. A step's [`x-mock-server-status-code`](/docs/extensions/#mock-status-codes-x-mock-server-status-code) asks the mock for those statuses, one per attempt, so a retry runs as it does in the run panel. `--mock` needs `@rapidoc/mock` installed beside the CLI.
+
+## Credentials
+
+Credentials come only from environment variables, so they stay out of CI logs and shell history. Each security scheme reads `RAPIDOC_FLOW_AUTH_<SCHEME>`, with the scheme's id in upper snake case. For example, `BearerAuth` reads `RAPIDOC_FLOW_AUTH_BEARER_AUTH`, and HTTP Basic reads `_USERNAME` and `_PASSWORD`. When no credential is set, the run names the variables its APIs read, and it points out a `RAPIDOC_FLOW_AUTH_` variable that no scheme reads.
+
+The name comes from the key of the scheme under `components.securitySchemes` in the OpenAPI document, not from its type. Four common schemes, and what each reads:
+
+| Scheme in the OpenAPI document | Variable | What it holds, and how it is sent |
+| :--- | :--- | :--- |
+| `BearerAuth: { type: http, scheme: bearer }` | `RAPIDOC_FLOW_AUTH_BEARER_AUTH` | The token, sent as `Authorization: Bearer <token>`. |
+| `api_key: { type: apiKey, in: header, name: X-API-Key }` | `RAPIDOC_FLOW_AUTH_API_KEY` | The key, sent in the `X-API-Key` header (or the query parameter or cookie the scheme names). |
+| `basicAuth: { type: http, scheme: basic }` | `RAPIDOC_FLOW_AUTH_BASIC_AUTH_USERNAME` and `RAPIDOC_FLOW_AUTH_BASIC_AUTH_PASSWORD` | The user name and the password, sent as `Authorization: Basic …`. |
+| `petstore_auth: { type: oauth2, flows: … }` | `RAPIDOC_FLOW_AUTH_PETSTORE_AUTH` | An access token you already have, sent as `Authorization: Bearer <token>`. The run does not sign in for you; `openIdConnect` schemes work the same way. |
+
+Upper snake case splits a name at each change from lower to upper case and at every character that is not a letter or digit: `ApiKeyAuth` reads `RAPIDOC_FLOW_AUTH_API_KEY_AUTH`, and `oauth2-client` reads `RAPIDOC_FLOW_AUTH_OAUTH2_CLIENT`.
+
+```bash
+# A bearer token and an API key, for one run
+RAPIDOC_FLOW_AUTH_BEARER_AUTH="$STAGING_TOKEN" \
+RAPIDOC_FLOW_AUTH_API_KEY="$STAGING_KEY" \
+  npx @rapidoc/cli flow run checkout.arazzo.yaml --server api=https://staging.example.com
+```
+
+```yaml
+# The same in GitHub Actions, from the repository's secrets
+- run: npx @rapidoc/cli flow run checkout.arazzo.yaml --server api=${{ vars.STAGING_URL }}
+  env:
+    RAPIDOC_FLOW_AUTH_BASIC_AUTH_USERNAME: ${{ secrets.STAGING_USER }}
+    RAPIDOC_FLOW_AUTH_BASIC_AUTH_PASSWORD: ${{ secrets.STAGING_PASSWORD }}
+```
+
+A workflow can also log in in a step of its own and pass the token to later steps with [`x-security`](/docs/extensions/).
+
+## Options
+
+| Option | Meaning |
+| :--- | :--- |
+| `-w, --workflow <id>` | Run only this workflow (repeatable). The workflows in its `dependsOn` run first. |
+| `-s, --skip <id>` | Don't run this workflow (repeatable). Not with `--workflow`. |
+| `--input <key=value>` | A workflow input (repeatable), converted to the input's type, or a JSON object of inputs. |
+| `--server <source=url>` | Where a source description's API is (repeatable). |
+| `--mock` | Run every source without `--server` against RapiMock, started from its spec. See [Against the mock](#against-the-mock-with-no-server). |
+| `--from-report <file>` | Run again the files, workflows and inputs of a `report.json`. See [Replaying a run](#replaying-a-run). |
+| `--output-dir <dir>` | Write `report.json`, `junit.xml`, `run.har` and `report.html` in this folder. |
+| `--json-output <file>` | Write the [report](#the-report) to this file, as CTRF JSON. |
+| `--junit-output <file>` | Write JUnit XML to this file. |
+| `--har-output <file>` | Write every request and response to this file, as HAR. |
+| `--html-output <file>` | Write the run as [one page](#html-page) to open in a browser. |
+| `--hooks <file>` | A JavaScript module with `beforeRequest`, `afterResponse` and `authenticate` [hooks](/docs/hooks/). |
+| `--severity <json>` | The level of each [response check](#response-checks): `error`, `warn` or `off`, as `{"SCHEMA_CHECK":"warn"}`. |
+| `--allow-additional-properties` | Response fields the schema doesn't describe pass the schema check. |
+| `--fill-requests` | Fill in a required parameter or request body a step leaves out, from the OpenAPI document. See [Filling requests](#filling-requests). |
+| `--coverage` | Print which operations of each API the run called, and add them to the report. |
+| `--client-cert <file>`, `--client-key <file>` | A client certificate and its key (PEM), for APIs that require mTLS. |
+| `--ca-cert <file>` | A CA certificate (PEM) to trust for the API's server, such as a private CA. |
+| `--max-steps <n>` | Steps a workflow may take, retries and gotos included. Default 2000. |
+| `--request-timeout <ms>` | How long one request may take. Default 40000. Also `--max-fetch-timeout`. |
+| `--run-timeout <ms>` | How long the whole run may take. Default 3600000. Also `--execution-timeout`. |
+| `--no-secrets-masking` | Show credentials and secret inputs in the output and the report. |
+| `-v, --verbose` | Print every request and response. |
+
+Every option can also be set as an environment variable: `RAPIDOC_FLOW_SERVER`, `RAPIDOC_FLOW_INPUT`, `RAPIDOC_FLOW_WORKFLOW` and so on. Lists are comma-separated, and a switch such as `RAPIDOC_FLOW_COVERAGE` takes `true`. `RAPIDOC_FLOW_SEVERITY` also takes `SCHEMA_CHECK=warn,STATUS_CODE_CHECK=off`. `RAPIDOC_FLOW_SECRETS_MASKING=false` is `--no-secrets-masking`. An option given on the command line wins.
+
+The options have Redocly Respect's names where the meaning is the same, and its spellings `--max-fetch-timeout` and `--execution-timeout` work too, so a Respect command line mostly needs only the command renamed. Respect's `REDOCLY_CLI_RESPECT_*` variables are not read: rename them to `RAPIDOC_FLOW_*`.
+
+## Response checks
+
+After a step's success criteria, each response is checked against the step's OpenAPI operation:
+
+| Check | Passes when |
+| :--- | :--- |
+| `STATUS_CODE_CHECK` | The status is one the operation documents: exactly, as a range such as `2XX`, or through `default`. |
+| `CONTENT_TYPE_CHECK` | A response with a body has a content type documented for that status. |
+| `RESPONSE_HEADER_CHECK` | The headers documented as `required` for that status are there. |
+| `SCHEMA_CHECK` | A JSON body matches the schema documented for that status and content type. |
+
+Every check is an error by default, so a response the OpenAPI document doesn't describe fails the step, even when its success criteria hold. `--severity` sets a check to `warn`, which prints it and lets the step pass, or to `off`:
+
+```bash
+rapidoc flow run checkout.arazzo.yaml --severity '{"SCHEMA_CHECK":"warn","RESPONSE_HEADER_CHECK":"off"}'
+```
+
+The schema check uses JSON Schema 2020-12, with OpenAPI 3.0's `nullable` and Swagger 2.0 schemas brought to it. An object schema with `properties` rejects fields it doesn't describe, as Respect does; `--allow-additional-properties` lets them pass. A schema that says `additionalProperties` keeps its own rule. In a schema combined with `allOf`, `oneOf` or `anyOf`, the fields of the schema and of the branches that match all count as described. A schema that can't be read, such as one with a `$ref` to nothing, is reported as a `SCHEMA_CHECK` warning and the body is not checked. A check with nothing to compare against, such as a response with no body or a step with `x-operation`, is not reported. Each check is in the report, with the step's attempts.
+
+### How a failure reads
+
+Each failure says what was expected and what came back, in the terminal, the reports, the GitHub annotations and the run panel alike:
+
+| Failure | Message |
+| :--- | :--- |
+| A success criterion | `expected $statusCode == 200, got HTTP 503`; `expected $response.body#/status == 'approved', got 'placed'` |
+| A step without criteria gets an error status | `expected a 2xx status (the step has no success criteria), got HTTP 404` |
+| `STATUS_CODE_CHECK` | `expected a status getPet documents (200, 404), got HTTP 418` |
+| `CONTENT_TYPE_CHECK` | `expected application/json from getPet, got text/html` |
+| `RESPONSE_HEADER_CHECK` | `expected the X-Rate-Limit header login documents as required for HTTP 200, got none` |
+| `SCHEMA_CHECK` | `the HTTP 200 body of getOrderById doesn't match its schema: /petId is "abc", expected integer; /status is "lost", expected one of "placed", "approved", "delivered"; /name is missing (required)` (the first three problems, and how many more) |
+| The server can't be reached | `could not reach api.example.com: connection refused` (or host not found, the connection was reset, its TLS certificate was not accepted) |
+| A response takes too long | `no response within 40000 ms (--request-timeout)` |
+| A step reads `$workflows.<id>` of a workflow that has not run | `workflow login has not run, and this step reads $workflows.login: run it first` (list it in the workflow's `dependsOn`) |
+| A path parameter has no value | `path parameter petId has no value: the step sets it from $inputs.petId, which was not given` |
+| A called workflow fails | `called workflow login failed at step getToken: expected $statusCode == 200, got HTTP 401` |
+| A required input is missing | `missing inputs username, password: pass --input username=… --input password=…` |
+
+## Filling requests
+
+`--fill-requests` fills in what a step leaves out: a required path, query, header or cookie parameter, and a required request body. The value is the OpenAPI example; without one, a value is built from the schema: its `default`, `const` or first `enum` value, else a value of its type and format, and for an object, its required properties. The values are fixed, so runs repeat, and each step lists what it got as `filled` in the report.
+
+It is off by default, unlike in Respect: a step that forgot a required parameter fails, instead of being sent with a made-up value.
+
+## Coverage
+
+`--coverage` prints, for each API, how many of its operations the run called; with `--verbose`, also the ones it didn't. The report has the full list under `results.extra["rapidoc.flow"].coverage`, with the statuses each operation answered. Like Respect's `--coverage`, it shows what the workflows exercise, not whether it works.
+
+## Results and exit codes
+
+| Code | Meaning |
+| :--- | :--- |
+| 0 | Every workflow passed. |
+| 1 | A workflow failed: a step's success criteria, a [response check](#response-checks) set to `error`, or the HTTP status of a step without criteria. A workflow whose `dependsOn` failed is skipped. |
+| 2 | A wrong command line, such as an unknown option or a workflow that isn't in the files. |
+| 3 | Something could not run: a file or spec that can't be read, a mistake in a workflow ([a mistyped expression, step or operation](#checking-the-files-first)), a missing server or input, a workflow that uses what the runner doesn't support yet, or the run timeout. |
+
+Code 3 wins over 1, because a broken test setup says nothing about the API.
+
+## Secrets in the output
+
+The terminal and the output files never show `Authorization`, `Cookie` or `Set-Cookie` headers, the header or query parameter of an `apiKey` scheme, a credential value anywhere it appears (a token echoed in a response body, say), or inputs with `format: password` or `writeOnly: true`. Each is replaced with `********`.
+
+## Output files
+
+`--output-dir flow-results` writes all four files there: `report.json`, `junit.xml`, `run.har` and `report.html`. `--json-output`, `--junit-output`, `--har-output` and `--html-output` each write one file at a path of their own, and win over `--output-dir` for that file. All four come from the same run and are masked the same way.
+
+### The report
+
+`report.json` is a [CTRF](https://ctrf.io) report (Common Test Report Format, spec 0.3.0), an open JSON format for test results. Tools that read CTRF, such as GitHub's CTRF test reporter and the CTRF plugins for Slack and Jenkins, show a run without any setup.
+
+Each workflow is a CTRF test and each of its steps a CTRF step:
+
+| CTRF field | What it holds |
+| :--- | :--- |
+| `name`, `testId` | The workflow's id, and `file#workflowId` |
+| `status` | `passed`, `failed` or `skipped`; `other` for a workflow that couldn't run, with `rawStatus: "error"` |
+| `suite`, `filePath`, `line` | The Arazzo file, and the line the workflow starts on |
+| `message` | Why it failed, was skipped or couldn't run |
+| `parameters` | The workflow's inputs, masked |
+| `steps` | One per step: `passed`, `failed`, or `skipped` for a step never reached |
+| `attachments` | The HAR file, when one is written |
+| `results.errors` | Files that couldn't be loaded |
+
+What CTRF has no field for is in each object's `extra`, under `"rapidoc.flow"`. On a step that's its line, its operation (or `calls`, the workflow a step calls), what `--fill-requests` filled in, and each attempt, with its checks, request, response and `harEntry`, the index of its request in the HAR file. On a test it's the workflow's outputs. On `results` it's the run's result, totals, servers (and `mocked`, the sources `--mock` served) and, with `--coverage`, the coverage, and `formatVersion`, the version of these fields, now 1.
+
+The steps of a workflow that a step calls are listed under the calling workflow, named `callingStep › step`, before the calling step itself.
+
+```json
+{
+  "reportFormat": "CTRF",
+  "specVersion": "0.3.0",
+  "results": {
+    "tool": { "name": "rapidoc flow run", "version": "1.1.0" },
+    "summary": { "tests": 2, "passed": 1, "failed": 1, "skipped": 0, "pending": 0, "other": 0, "start": 1765900000000, "stop": 1765900000120 },
+    "tests": [{
+      "testId": "workflows/ship-a-parcel.arazzo.yaml#shipParcel",
+      "name": "shipParcel",
+      "status": "failed",
+      "duration": 11,
+      "suite": ["workflows/ship-a-parcel.arazzo.yaml"],
+      "filePath": "workflows/ship-a-parcel.arazzo.yaml",
+      "line": 12,
+      "message": "at step book: expected $statusCode == 201, got HTTP 401",
+      "parameters": { "weight": 2 },
+      "steps": [{
+        "name": "book",
+        "status": "failed",
+        "extra": { "rapidoc.flow": {
+          "line": 30,
+          "operation": { "source": "shipments", "operationId": "createShipment", "method": "POST", "path": "/shipments" },
+          "attempts": [{
+            "attempt": 1, "result": "failed", "durationMs": 11, "status": 401, "harEntry": 3,
+            "checks": [{ "check": "SUCCESS_CRITERIA_CHECK", "passed": false, "severity": "error", "message": "expected $statusCode == 201, got HTTP 401" }],
+            "request": { "method": "POST", "url": "…", "headers": { "Authorization": "********" } },
+            "response": { "status": 401, "headers": { }, "body": { } }
+          }]
+        } }
+      }],
+      "attachments": [{ "name": "run.har", "contentType": "application/json", "path": "run.har" }],
+      "extra": { "rapidoc.flow": { "outputs": null } }
+    }],
+    "extra": { "rapidoc.flow": { "formatVersion": 1, "result": "failed", "servers": { "shipments": "http://localhost:4010/shipments" } } }
+  }
+}
+```
+
+A step lists every attempt, so retries show. A failed success criterion reads `expected <criterion>, got <what the step found>` here, in JUnit, in the GitHub annotations, in the terminal and in the run panel: the value of the expression a simple comparison checks (`expected $response.body#/status == 'approved', got 'placed'`), else the response's status (`got HTTP 401`).
+
+### JUnit XML
+
+CI systems that read JUnit XML show the run as tests: GitLab (`artifacts:reports:junit`), Jenkins, Azure Pipelines, and GitHub through a test reporter action. Each workflow is a `<testsuite>` named `file#workflowId`, and each step is a `<testcase>`. A failed step has a `<failure>` with its criterion, the response status and the body. A step the run never reached is `<skipped/>`. A step's retries are one test case, with each attempt listed in `<system-out>`.
+
+### HAR file
+
+`run.har` is HAR 1.2, readable by browser developer tools and HAR viewers: one entry per request, retries included (and a request sent again after a 401 with fresh credentials from `authenticate`), in the order sent, and one page per workflow run. It holds the request as it was sent, after the `beforeRequest` hook. Each entry also has `_workflowId`, `_stepId`, `_attempt`, `_result`, `_checks` and `_source`, its source description, and the log has `_servers`, each source's server. Bodies longer than 1 MB are cut, with `_truncated: true`.
+
+### HTML page
+
+`report.html` shows the run in a browser, with nothing else to install or serve: download the CI artifact and open the file. At the top are the run's result, under the heading **RapiFlow report**, and its servers (and how many Arazzo files it ran, when more than one). A card per workflow, failed ones first, with the check that failed, is in a column on the left; a run of several Arazzo files groups the cards under each file's name, the files with failures first, (above the viewer on a narrow screen), and stays in view as the page scrolls; the cards are how you pick a workflow, and picking one scrolls the viewer into view when its top is out of sight. Beside it, `<rapi-flow>` draws the chosen workflow, always in the expanded view, with its recorded run: each step passed (green), failed (red) or not reached (faded), with its number of attempts, and the run panel lists the request and response of every attempt. Clicking a step opens its entries.
+
+The page holds everything it shows: the report, each Arazzo file with its OpenAPI documents as the run read them, and the `<rapi-flow>` bundle with its license notices, about 400 KB in all. It sends no requests and runs nothing. The same view is in any page with `<rapi-flow>`: see [Viewing a recorded run](/docs/running/#viewing-a-recorded-run).
+
+## Replaying a run
+
+A run can be run again from its output files, to retry it or to see a failure from CI on your machine.
+
+**The same test again**, against a live server or the mock: `--from-report` reads the Arazzo files, the workflows and their inputs from a `report.json`.
+
+```bash
+rapidoc flow run --from-report flow-results/report.json --server shipments=https://staging.example.com
+```
+
+`--workflow` picks some of the report's workflows and `--input` overrides a recorded input. Masked inputs (`format: password`, `writeOnly`) aren't in the report, so they come from `--input` again. The servers aren't taken from the report: requests go where `--server`, `--mock` or the specs say.
+
+**A failed CI run, exactly, offline**: `rapidoc mock --har` answers each request with the response recorded in `run.har`, matched by method, path and then order, so the same steps get the same responses and fail the same way. Each source is served under `/<source>`, and the mock prints the line that replays the run:
+
+```bash
+rapidoc mock --har flow-results/run.har
+#  • Replay:   rapidoc flow run --server shipments=http://localhost:4010/shipments
+rapidoc flow run checkout.arazzo.yaml --server shipments=http://localhost:4010/shipments
+```
+
+A request the recording doesn't have gets 404; one recorded several times gets the recorded responses in turn, then the last one again. A request that got no response when recorded (a timeout) isn't played back. Responses hold what the HAR file holds, masked values included.
+
+## GitHub Actions
+
+In GitHub Actions (`GITHUB_ACTIONS=true`), with no option to set:
+
+- Each failed workflow gets an error annotation on the line of its failed step in the Arazzo file, shown on the pull request's changed files.
+- A table of the workflows and their results goes to the job's summary page (`$GITHUB_STEP_SUMMARY`).
+
+The [RapiFlow action](https://github.com/rapi-doc/rapiflow-action) runs the command and uploads the output files as an artifact, also when workflows fail, then fails the step:
+
+```yaml
+- uses: actions/checkout@v4
+- uses: rapi-doc/rapiflow-action@v1
+  with:
+    files: workflows/checkout.arazzo.yaml
+    server: shipments=${{ vars.STAGING_URL }}
+  env:
+    RAPIDOC_FLOW_AUTH_BEARER_AUTH: ${{ secrets.STAGING_TOKEN }}
+```
+
+Its inputs are the command's options (`files`, `workflow`, `skip`, `inputs`, `server`, `mock`, `output-dir`, and `args` for the rest); credentials stay in `env`. To run against the mock, with no server and no credentials, replace `server` and `env` with `mock: true`:
+
+```yaml
+- uses: rapi-doc/rapiflow-action@v1
+  with:
+    files: workflows/checkout.arazzo.yaml
+    mock: true
+```
+
+Its outputs are `result` (`passed`, `failed` or `error`), `exit-code`, and the paths of `report.json` and `report.html`. Without the action, the same in two steps:
+
+```yaml
+- run: npx @rapidoc/cli flow run --server api=${{ vars.STAGING_URL }} --output-dir flow-results
+  env:
+    RAPIDOC_FLOW_AUTH_BEARER_AUTH: ${{ secrets.STAGING_TOKEN }}
+- uses: actions/upload-artifact@v4
+  if: always()
+  with: { name: flow-results, path: flow-results }
+```
+
+## GitLab CI
+
+GitLab reads the JUnit XML file as the job's test report, so each workflow shows as a test suite on the merge request and in the pipeline's **Tests** tab. Keep the folder as an artifact, also when workflows fail, to open `report.html` from the job page:
+
+```yaml
+api-workflows:
+  image: node:22
+  script:
+    - npx -y @rapidoc/cli flow run workflows/checkout.arazzo.yaml --server shipments=$STAGING_URL --output-dir flow-results
+  artifacts:
+    when: always
+    paths: [flow-results/]
+    reports:
+      junit: flow-results/junit.xml
+```
+
+Set the credentials as masked CI/CD variables, such as `RAPIDOC_FLOW_AUTH_BEARER_AUTH`: the job reads them from the environment. The step annotations and job summary are for GitHub Actions only; in GitLab, the failed step is in the test report and in `report.html`.

@@ -1,0 +1,1658 @@
+# RapiFlow
+
+> Draw the workflows of an Arazzo spec as a diagram next to your API reference with <rapi-flow>, run them in the browser against the API or a mock, and test them in CI with rapidoc flow run.
+
+An API reference shows operations one at a time. Integrators also need the order: find a pet, check it, order it, read the order back. [Arazzo](https://spec.openapis.org/arazzo/latest.html) describes those sequences, and `<rapi-flow>` draws them: one box per step, linked to its operation, the values each step passes on, and the success and failure branches. Readers can run a workflow from the page and watch each step answer.
+
+> **Tip: See it running**
+> The [RapiFlow page](https://rapidocui.com/rapi-flow/) plays one workflow through every feature, the [RapiFlow example](https://rapidocui.com/examples/arazzo) puts a diagram next to a full API reference and runs it against the in-browser mock, and the [multi-API example](https://rapidocui.com/examples/arazzo-multi) pairs it with one `<rapi-doc-mini>` per API.
+
+## Load it
+
+`<rapi-flow>` is a separate bundle, `rapidoc-flow-min.js` (`import 'rapidoc/flow'` with a bundler), so pages that only use `<rapi-doc>` don't download it. It carries its own copy of Lit and the Arazzo runtime; `rapidoc-min.js` carries no Arazzo code. The [Quickstart](/docs/quickstart/) puts both on a page and runs a workflow against the in-browser mock.
+
+## Standalone or paired
+
+- **Paired** (`for="<id>"`): the element uses that `<rapi-doc>`'s OpenAPI spec, its selected server and the credentials entered in its Authentication section. Clicking a step scrolls the reference to the step's operation. If the `<rapi-doc>` has `mock-server="true"`, runs go to the in-browser mock. A workflow that calls several APIs can be paired with one element per API (see [one element per API](/docs/pairing/#one-element-per-api)).
+- **Standalone**: the element loads each OpenAPI source of the Arazzo spec itself (`openapi-url` replaces the first one's URL) and shows its own credentials fields, one per security scheme of the loaded specs. Values typed there stay in the page. A paired element's sources get no fields: it has its own.
+
+## In a developer portal
+
+`@rapidoc/portal` draws workflows in docs pages with the `{% workflow document="…" id="…" %}` Markdoc tag: the diagram is rendered as static SVG at build time, and `rapidoc-flow-min.js` loads only when a reader clicks **Run workflow**. The portal build also turns each workflow into an MCP tool for `rapidoc serve`'s `/mcp` endpoint.
+
+## For AI agents
+
+With `mcp="true"`, `<rapi-flow>` shows an **Export MCP Server** button. It downloads an MCP server with one tool for each workflow in the file that RapiFlow can run, and none for the API's single operations: the workflow's inputs are the tool's arguments, and its outputs the result. You choose the tools by what you put in the Arazzo file. See [Workflows as tools](https://rapidocui.com/docs/mcp/server/#workflows-as-tools).
+
+## In CI
+
+The same Arazzo file is an API test. [`rapidoc flow run`](/docs/ci/) runs its workflows from a terminal or a CI job with the runner the page uses, checks each response against the OpenAPI spec, and exits with a code the job can act on. It can start a stateful mock for the run (`--mock`), and it writes the results as CTRF, JUnit XML, HAR and one HTML page that shows the failed step on the diagram. [`rapidoc validate`](/docs/validating/) checks the file first, without sending a request.
+
+## Learn more
+
+<CardGrid>
+  <LinkCard title="Quickstart" href="/docs/quickstart/" description="One HTML file: a workflow drawn next to its reference, run against the in-browser mock." />
+  <LinkCard title="Your First Arazzo File" href="/docs/first-arazzo-file/" description="Write a short workflow beside your OpenAPI file, check it and run it." />
+  <LinkCard title="Pairing with <rapi-doc>" href="/docs/pairing/" description="API sources, one element per API, and links to a step." />
+  <LinkCard title="Running workflows" href="/docs/running/" description="Run a workflow from the page, against the API or a mock, and what runs." />
+  <LinkCard title="Animating workflows" href="/docs/animation/" description="Play a workflow through its diagram, its success path or a story you choose, without sending a request." />
+  <LinkCard title="Embedding in posts" href="/docs/embedding/" description="A workflow alone in a blog post or tutorial, or as an animated image where scripts are blocked." />
+  <LinkCard title="Running in CI" href="/docs/ci/" description="Workflows as API tests: rapidoc flow run, response checks, reports, the GitHub action." />
+  <LinkCard title="Validating Arazzo" href="/docs/validating/" description="What rapidoc validate checks in an Arazzo file, before a request is sent." />
+  <LinkCard title="Standards and conformance" href="/docs/conformance/" description="Arazzo 1.0 and 1.1, CTRF, JUnit, HAR, SARIF, and the conformance suite's results." />
+  <LinkCard title="Other Arazzo tools" href="/docs/compare/" description="RapiFlow next to other validators and runners, with what it doesn't do yet." />
+  <LinkCard title="Arazzo extensions" href="/docs/extensions/" description="x-security, x-operation, x-allowReserved and x-mock-server-status-code." />
+  <LinkCard title="API Reference" href="/docs/reference/" description="Every attribute, method and event, read from the element's source." />
+  <LinkCard title="Slots & Styling" href="/docs/styling/" description="Your own header and footer, CSS parts and properties." />
+</CardGrid>
+
+Source: https://flow.rapidocui.com/
+
+---
+
+# Animating Workflows
+
+> Play an Arazzo workflow through its diagram with <rapi-flow animate>, its success path, a tour of every branch or a story of your choosing, with retries, gotos and failures, without sending a request.
+
+`animate` plays the shown workflow through its diagram: a dot travels the lines, and step boxes light up as they run, with a chip that reads RUN and then the result: ✓ 200, ✕ 503 or ↻ 503 for a retry. Lines are dimmed while it plays and light up as the dot travels them. Retries go round their line, gotos follow their line, and a failure that ends the workflow stops there. Nothing is sent: the path comes from the workflow's own rules, so the animation works without a server, a mock or credentials.
+
+```html
+<rapi-flow arazzo-url="/workflows/checkout.arazzo.yaml" animate="happy"></rapi-flow>
+```
+
+The animation plays over the diagram on a layer of its own, marked **Simulated**, so it is never taken for a real run. A loaded run report keeps its colors underneath, and **Run workflow** stops the animation and runs the workflow as usual.
+
+Try each mode on the Petstore workflow in the [animated workflow example](https://rapidocui.com/examples/arazzo-animate).
+
+## What plays
+
+`animate` takes a mode or a scenario.
+
+| Value | Plays |
+| :--- | :--- |
+| `happy` | The default path |
+| `tour` | The default path, then each branch once, with a caption |
+| `report` | The run of a loaded report, as it happened |
+| A scenario, `pay:503,200; ship:409` | One story you choose |
+| empty, or no attribute | Nothing: the element has no animation |
+
+### The default path
+
+Each step gets a default status: the first 2xx response its OpenAPI operation documents that passes the step's success criteria, or 200 when no OpenAPI spec is loaded. A step whose success criteria expect another status, such as `$statusCode == 404` for an item that should be gone, gets that status. The workflow's rules then decide each move, as a run would: the step's success criteria, then its success or failure actions, the first whose criteria are met.
+
+Some conditions can't be decided without a real response, such as one on the response body or a header. The animation decides them by rule:
+
+- In a step's **success criteria**, such a condition counts as **met**, so the step passes.
+- In an **action's criteria**, it counts as **not met**, so the action listed after it is checked, and the ordinary branch plays rather than the special case.
+
+A condition that mixes the two, such as `$statusCode == 503 || $response.body#/busy == true`, is split at its `&&` and `||`: the status parts are evaluated, the others decided by the rule above.
+
+So `happy` shows the path the workflow takes when every call succeeds in the ordinary way. To show the other branches, use `tour`, or a scenario for one of them.
+
+### A tour of the branches
+
+`tour` plays the default path, then one short **path** for each action a real run could take: the default path with one step changed so that its action runs. Each path starts on clean boxes, with a short label above the diagram and its place in the tour: `Retry · recovers  3/5`. Hovering the label shows the whole caption, in the wording the diagram uses: `pay: status 503 → retry 3×, then succeeds`.
+
+| Path | Label |
+| :--- | :--- |
+| The default path | Happy path |
+| A retry that recovers, one that runs out | Retry · recovers, Retry · gives up |
+| A goto | Goto · *the action's name* |
+| An `end` action | Ends early · *the action's name* |
+
+Other values have one label: **Happy path** for `happy`, **Scenario** for a scenario, **Recorded run** for `report`.
+
+```html
+<rapi-flow arazzo-url="/workflows/checkout.arazzo.yaml" animate="tour" animate-loop="infinite"></rapi-flow>
+```
+
+- **The status** that makes an action run comes from its condition: `$statusCode == 503` gives 503. Otherwise the action gets the first status that makes it run and that an earlier action with the same outcome doesn't take first: a code named in its criteria, then the step's documented error statuses, then 500, 400, and last its documented success statuses.
+- **A condition on the body or a header** counts as met for the action the path shows, so a branch like `bigOrder`, which the default path never takes, is played too.
+- **A retry plays twice**: once recovering (one retry, then the step passes), once running out (all its retries, then the step fails).
+- **A step the default path never reaches**, such as one only a goto leads to, gets its branches played on the first path that reaches it.
+- **Each branch plays once**, not every combination of them: a workflow with five actions plays about six paths, plus one per retry. A path that would look the same as an earlier one is left out.
+- **An action that can never run**, such as one listed after an action with no criteria, or one an earlier action's status condition always takes first, is not played; the element names it in the browser console of a development build.
+
+A workflow's own `successActions` and `failureActions` apply to every step (the diagram marks them **Inherited**), so a tour plays them on each step: a long tour. For one story, use a scenario.
+
+### A recorded run
+
+`report` replays the run of the report the element shows, from `report-url` or a dropped file ([Viewing a recorded run](/docs/running/#viewing-a-recorded-run)): its steps in the order they ran, with their attempts, retries and gotos, and how it ended. Each workflow plays its own run; for a workflow the report has no run of, the element says **No recorded run to play**. The steps of a workflow a step calls aren't boxes of this diagram: the calling step plays as one box.
+
+```html
+<rapi-flow arazzo-url="/workflows/checkout.arazzo.yaml"
+           report-url="/ci/flow-results/report.json" animate="report"></rapi-flow>
+```
+
+The recorded run's own green and red marks stay on the diagram underneath, as with every animation.
+
+### Scenarios
+
+A scenario gives some steps their outcome; every other step takes its default status. Entries are separated by `;`, each a step id, a colon, and either status codes or an action name.
+
+```html
+<!-- pay answers 503, retries, then 200 -->
+<rapi-flow arazzo-url="/workflows/checkout.arazzo.yaml" animate="pay:503,200"></rapi-flow>
+
+<!-- pay takes its bigOrder action; ship fails with 409 -->
+<rapi-flow arazzo-url="/workflows/checkout.arazzo.yaml" animate="pay:bigOrder; ship:409"></rapi-flow>
+```
+
+- **Status codes** are used in turn, one per attempt, and start again after the last, as the [Mock Response Status](/docs/running/#the-in-browser-mock) fields of a run read them: `pay:503,200` answers 503, then 200; `pay:503` answers 503 every time, so a retrying step runs out of retries and fails. A `cycle:` prefix means the same; a `random:` list is ignored, so the animation is the same every time it plays.
+- **An action name** has the step take that action, with a status that makes it run: a success action passes the step, a failure action fails it. Use it for a branch whose condition reads the response body, which the default path never takes.
+
+A step or action the workflow doesn't have is ignored, and so is a `random:` list; the element names them in the browser console of a development build.
+
+The Arazzo document's `x-mock-server-status-code` belongs to real runs against a mock and never changes an animation: the story to play is in the page, in `animate`.
+
+### What the animation shows
+
+| In the workflow | On the diagram |
+| :--- | :--- |
+| A step runs | Its box is outlined and glows; its chip spins with RUN; the dot sits on its top edge |
+| It passes, the next step runs | The box turns green and its chip shows ✓ and the status; the dot travels the arrow down, which lights up |
+| A retry | The chip shows ↻ and the status; the dot goes round the retry line; the next attempt's chip counts it (RUN ×2) |
+| Retries run out | The first retry plays at the normal pace, the others quickly; then the box turns red and its chip shows ✕ |
+| A goto | The dot follows the goto's line to its step |
+| A goto back to an earlier step | The loop plays once, then the animation ends with "Loops back to *step*" |
+| A goto to another workflow | The animation ends with "Goes on in workflow *id*" |
+| A failure that ends the workflow | The box turns red and the dot fades out |
+| The workflow ends | The outputs box turns green |
+| A step that calls another workflow | One box: that workflow's default path decides whether it passes |
+
+While it plays, every line except the one into the first step is dimmed, keeping its color, and each line the dot has travelled is lit. A tour's paths and each loop start dimmed again. When the animation ends, the path it took stays lit until it plays again; Run workflow, or removing `animate`, brings every line back.
+
+The same path plays in every view, and changing `view` while it plays (or the reader's choice, with `show-view-picker="true"`) carries on in the new layout. `view="minimal"` suits it best: each box shows only the step's name, method and path, so the boxes are smaller and more of the workflow fits on screen.
+
+```html
+<rapi-flow arazzo-url="/workflows/checkout.arazzo.yaml" view="minimal" animate="tour"></rapi-flow>
+```
+
+## How it plays
+
+| Attribute | Values | Sets |
+| :--- | :--- | :--- |
+| `animate-loop` | a whole number, or `infinite`; default `1` | How many times it plays |
+| `animate-speed` | a number; default `1` | How fast: `2` is twice as fast, `0.5` half |
+| `animate-start` | `visible` (default), `load`, `manual` | When it starts: when the diagram scrolls into view, at once, or only from the play control or `playAnimation()` |
+| `animate-controls` | `true` (default), `false` | Whether the play, replay and speed buttons show above the diagram; the **Simulated** label and the caption show either way |
+
+Each attribute sets one thing, and none changes what another does. They do nothing while `animate` is empty.
+
+The page can control playback with the element's methods:
+
+```js
+const flow = document.querySelector("rapi-flow");
+flow.playAnimation();   // starts, or resumes after a pause (and clears the selected step)
+flow.pauseAnimation();  // holds it where it is
+flow.replayAnimation(); // plays again from the start
+```
+
+### The controls
+
+A row above the diagram holds the animation's controls, from left to right:
+
+| Control | What it shows or does |
+| :--- | :--- |
+| **Simulated** | A filled label, so the animation is never taken for a real run. Hovering it says the path comes from the workflow's rules and no request is sent. |
+| The caption | The short label of what plays: Happy path, Retry · recovers, Goto · *action*, Scenario, Recorded run (see [the labels](#a-tour-of-the-branches)). In a tour it is followed by the path's place, such as 3/5. Hovering it shows the whole caption, such as `pay: status 503 → retry 3×, then succeeds`. When an animation ends early, the reason follows the label: "Loops back to *step*". |
+| Play / Pause | Starts, pauses and resumes. Its icon shows what a press does. |
+| Replay | Plays again from the start. |
+| Speed | Shows the speed, such as 1×. Each press goes to the next of 1×, 1.5× and 0.5×, and the dot keeps its place. It starts from `animate-speed`; from any other value, such as 2, the first press goes to 1×. |
+
+The buttons are 2rem high, each named for screen readers (`Play animation`, `Pause animation`, `Replay`, `Speed 1×, change`). While the animation is paused, the dot and the chips fade, and the running box loses its glow, so a paused diagram doesn't look like one that is still playing.
+
+With `animate="report"` and no loaded report, the row shows "No recorded run to play" and no buttons. `animate-controls="false"` hides the three buttons; the label and the caption stay.
+
+### Events
+
+Each bubbles and crosses the shadow boundary, like the element's other events.
+
+| Event | `detail` | When |
+| :--- | :--- | :--- |
+| `animate-step` | `{ workflowId, stepId, attempt, outcome, path }` | The animation enters a step's box. `outcome` is how the step ends, `passed` or `failed`; `path` the index of the tour's path, 0 otherwise. |
+| `animate-path` | `{ index, count, label, caption }` | Each path of `tour` starts: the default path, then each branch. `label` is its short name, `caption` the whole sentence. |
+| `after-animate` | `{ loops }` | The last loop finishes (never with `animate-loop="infinite"`) |
+
+`animate-step` lets a page follow the animation, such as highlighting its paragraph about the step being played:
+
+```js
+flow.addEventListener("animate-step", (e) => {
+  document.querySelectorAll(".step-note").forEach((p) =>
+    p.classList.toggle("playing", p.dataset.step === e.detail.stepId),
+  );
+});
+```
+
+### While it plays
+
+- **It pauses by itself** while the diagram is off-screen or the browser tab is hidden, and goes on when they're back.
+- **Selecting a step pauses it.** The dot and the chips fade, and the selected step is outlined in the text color, so it isn't taken for the running one. Play clears the selection and goes on from where it stopped.
+- **It never scrolls the page.** A long workflow runs past the bottom of the screen: when the playing step is out of sight while part of the diagram is on screen, a pointer at the edge of the diagram names it (`↓ ship`). Clicking it scrolls to the step.
+- **Reduced motion.** When the reader's system asks for reduced motion (`prefers-reduced-motion`), the dot doesn't travel: the boxes change state in turn, at the same pace.
+
+> **Caution: Pausing is required**
+> Movement that starts by itself and lasts more than five seconds must be possible to pause ([WCAG 2.2.2](https://www.w3.org/WAI/WCAG22/Understanding/pause-stop-hide)). The element's control does this. With `animate-controls="false"`, give the page its own way to pause, calling `pauseAnimation()`.
+
+## An animated SVG
+
+The same animation can be written into an SVG file, for a README, a slide or a docs page that loads no script. `renderArazzoWorkflow` of [`@rapidoc/prerender`](https://rapidocui.com/docs/prerender/) takes `animate`, with any value the attribute takes (`report` with the run, in `run`), and `animateSpeed`. The SVG plays by itself with CSS keyframes, looping: the dot, the boxes' outlines, their status chips, the lines lit as they are travelled, and a tour's captions in a line under the diagram. Its lines are found with `:has()`, which current browsers support. When the reader's system asks for reduced motion, it shows the diagram without the animation.
+
+```js
+import { readFileSync, writeFileSync } from "node:fs";
+import { getFlowCss, getThemeTokensCss, renderArazzoWorkflow } from "@rapidoc/prerender";
+
+const { svg } = renderArazzoWorkflow(readFileSync("checkout.arazzo.yaml", "utf8"), {
+  workflowId: "checkout",
+  sources: { shop: readFileSync("shop.yaml", "utf8") },
+  view: "compact",
+  animate: "tour",
+});
+// The diagram's styles inside, so the file stands alone: an <img> gets nothing from the page.
+// CDATA, because the CSS has characters XML doesn't take as they are.
+const css = getThemeTokensCss() + getFlowCss();
+const style = `<style><![CDATA[${css}]]></style>`;
+writeFileSync("checkout.svg", svg.replace(/^<svg ([^>]*)>/, `<svg $1>${style}`));
+```
+
+The statuses come from the responses `sources` document, as on the element.
+
+## Styling
+
+The dot, the boxes' outlines, the chips and the edge pointer use the element's theme: the dot and RUN are `--primary`, a pass `--green`, a failure `--destructive`, a retry `--orange`. The CSS parts are `animation` (the row above the diagram), `animation-label` (**Simulated**), `animation-caption`, `animation-play`, `animation-replay`, `animation-speed`, `animation-pointer` and `animation-dot`:
+
+```css
+rapi-flow::part(animation-dot) {
+  fill: hotpink;
+}
+rapi-flow::part(animation-label) {
+  display: none;
+}
+```
+
+Every attribute, method and event is also on the [API reference](/docs/reference/) page.
+
+Source: https://flow.rapidocui.com/docs/animation/
+
+---
+
+# Running in CI
+
+> Run Arazzo workflows as API tests from the command line with rapidoc flow run, in any CI system, against a real API or rapidoc mock.
+
+`rapidoc flow run` runs the workflows of Arazzo files against an API and exits with a code a CI job can act on. It uses the same runner as the run panel of `<rapi-flow>`, so a workflow takes the same steps in the page and in CI. CI also checks each response against the OpenAPI spec ([response checks](#response-checks)).
+
+With no server of your own, run it against a mock:
+
+```bash
+npx -p @rapidoc/cli -p @rapidoc/mock rapidoc flow run coffee-order.arazzo.yaml --mock --output-dir flow-results
+```
+
+```text
+coffee-order.arazzo.yaml
+
+   orderCoffee
+     ok   pickDrink  GET /coffee/drinks  200  28 ms
+     FAIL placeOrder  POST /coffee/orders  201  11 ms
+         the HTTP 201 body of placeOrder doesn't match its schema: / has a field "size" the schema doesn't describe
+   error: orderCoffee failed: at step placeOrder: the HTTP 201 body of placeOrder doesn't match its schema: / has a field "size" the schema doesn't describe
+
+Workflows: 0 passed, 1 failed (1 run, 0.2 s)
+Report: flow-results/report.json
+HTML: flow-results/report.html
+JUnit: flow-results/junit.xml
+HAR: flow-results/run.har
+```
+
+This run found a real mistake: the order comes back with a `size` that its OpenAPI spec doesn't describe. Both files are samples: [`coffee-order.arazzo.yaml`](https://rapidocui.com/specs/coffee-order.arazzo.yaml) and [`coffee-shop.yaml`](https://rapidocui.com/specs/coffee-shop.yaml).
+
+Against a real API, name its server:
+
+```bash
+npx @rapidoc/cli flow run checkout.arazzo.yaml --server api=https://staging.example.com
+```
+
+Without files, in a portal folder, it runs the `workflows:` listed in `rapidoc.config.yaml`, and each source description is read from the portal API it maps to.
+
+## Checking the files first
+
+`rapidoc validate checkout.arazzo.yaml` checks an Arazzo file without sending a request: the document against the Arazzo 1.0 or 1.1 schema, its runtime expressions (`$steps.placeOrder.output.id` for `.outputs.`, a step, output or input that does not exist) and that each step's operation is in its OpenAPI document. Each problem comes with its file, line and column, also as JSON or SARIF: see [`rapidoc validate`](https://rapidocui.com/docs/cli/validate/#arazzo-documents).
+
+`flow run` checks the expressions and the operations before it runs: a workflow with such a mistake does not run, and the run ends with code 3.
+
+## Where requests go
+
+Each source description's requests go to the first server of its OpenAPI document. `--server <source>=<url>` sends them somewhere else, such as a staging API or a mock:
+
+```bash
+rapidoc mock &
+rapidoc flow run --server shipments=http://localhost:4010/shipments
+```
+
+A spec with no absolute server URL needs `--server` for its source. Without it, the run stops with exit code 3 and names the option to pass. A `--server` name that is no source description of the files run is a wrong command line (exit code 2, with the name it may have meant), so a typo can't send the run to the spec's own server.
+
+A source name means one OpenAPI document across the files of a run. When two files give different documents the same name, the second file's source goes by `<file>_<name>` in `--server`, the reports and the HAR file: with `users.arazzo.yaml` and `orders.arazzo.yaml` both naming a source `api`, the second is `orders_api`.
+
+A step can call a workflow of another Arazzo file (a `type: arazzo` source description). That file's OpenAPI sources join the run: one that is the same file as a source of the calling file keeps the calling file's name, so the same `--server` covers it; another whose name is taken becomes `<arazzo source>_<name>` (`--server auth_users=…`). The workflows of a called file run only when a step calls them: they are not tests of their own in the reports.
+
+### Against the mock, with no server
+
+`--mock` starts [RapiMock](https://mock.rapidocui.com/) in the same process, on a free port, for every source without `--server`, and runs against it. The workflows then run on every pull request, before the API is deployed, and a step's request or criteria that no longer fit the OpenAPI document fail:
+
+```bash
+rapidoc flow run checkout.arazzo.yaml --mock --output-dir flow-results
+```
+
+The mock keeps state, so a step that creates something and a later step that reads it back work as against a real API; a `mock.config.yaml` beside a spec or in the current folder corrects what it worked out, as for `rapidoc mock --stateful`. A step's [`x-mock-server-status-code`](/docs/extensions/#mock-status-codes-x-mock-server-status-code) asks the mock for those statuses, one per attempt, so a retry runs as it does in the run panel. `--mock` needs `@rapidoc/mock` installed beside the CLI.
+
+## Credentials
+
+Credentials come only from environment variables, so they stay out of CI logs and shell history. Each security scheme reads `RAPIDOC_FLOW_AUTH_<SCHEME>`, with the scheme's id in upper snake case. For example, `BearerAuth` reads `RAPIDOC_FLOW_AUTH_BEARER_AUTH`, and HTTP Basic reads `_USERNAME` and `_PASSWORD`. When no credential is set, the run names the variables its APIs read, and it points out a `RAPIDOC_FLOW_AUTH_` variable that no scheme reads.
+
+The name comes from the key of the scheme under `components.securitySchemes` in the OpenAPI document, not from its type. Four common schemes, and what each reads:
+
+| Scheme in the OpenAPI document | Variable | What it holds, and how it is sent |
+| :--- | :--- | :--- |
+| `BearerAuth: { type: http, scheme: bearer }` | `RAPIDOC_FLOW_AUTH_BEARER_AUTH` | The token, sent as `Authorization: Bearer <token>`. |
+| `api_key: { type: apiKey, in: header, name: X-API-Key }` | `RAPIDOC_FLOW_AUTH_API_KEY` | The key, sent in the `X-API-Key` header (or the query parameter or cookie the scheme names). |
+| `basicAuth: { type: http, scheme: basic }` | `RAPIDOC_FLOW_AUTH_BASIC_AUTH_USERNAME` and `RAPIDOC_FLOW_AUTH_BASIC_AUTH_PASSWORD` | The user name and the password, sent as `Authorization: Basic …`. |
+| `petstore_auth: { type: oauth2, flows: … }` | `RAPIDOC_FLOW_AUTH_PETSTORE_AUTH` | An access token you already have, sent as `Authorization: Bearer <token>`. The run does not sign in for you; `openIdConnect` schemes work the same way. |
+
+Upper snake case splits a name at each change from lower to upper case and at every character that is not a letter or digit: `ApiKeyAuth` reads `RAPIDOC_FLOW_AUTH_API_KEY_AUTH`, and `oauth2-client` reads `RAPIDOC_FLOW_AUTH_OAUTH2_CLIENT`.
+
+```bash
+# A bearer token and an API key, for one run
+RAPIDOC_FLOW_AUTH_BEARER_AUTH="$STAGING_TOKEN" \
+RAPIDOC_FLOW_AUTH_API_KEY="$STAGING_KEY" \
+  npx @rapidoc/cli flow run checkout.arazzo.yaml --server api=https://staging.example.com
+```
+
+```yaml
+# The same in GitHub Actions, from the repository's secrets
+- run: npx @rapidoc/cli flow run checkout.arazzo.yaml --server api=${{ vars.STAGING_URL }}
+  env:
+    RAPIDOC_FLOW_AUTH_BASIC_AUTH_USERNAME: ${{ secrets.STAGING_USER }}
+    RAPIDOC_FLOW_AUTH_BASIC_AUTH_PASSWORD: ${{ secrets.STAGING_PASSWORD }}
+```
+
+A workflow can also log in in a step of its own and pass the token to later steps with [`x-security`](/docs/extensions/).
+
+## Options
+
+| Option | Meaning |
+| :--- | :--- |
+| `-w, --workflow <id>` | Run only this workflow (repeatable). The workflows in its `dependsOn` run first. |
+| `-s, --skip <id>` | Don't run this workflow (repeatable). Not with `--workflow`. |
+| `--input <key=value>` | A workflow input (repeatable), converted to the input's type, or a JSON object of inputs. |
+| `--server <source=url>` | Where a source description's API is (repeatable). |
+| `--mock` | Run every source without `--server` against RapiMock, started from its spec. See [Against the mock](#against-the-mock-with-no-server). |
+| `--from-report <file>` | Run again the files, workflows and inputs of a `report.json`. See [Replaying a run](#replaying-a-run). |
+| `--output-dir <dir>` | Write `report.json`, `junit.xml`, `run.har` and `report.html` in this folder. |
+| `--json-output <file>` | Write the [report](#the-report) to this file, as CTRF JSON. |
+| `--junit-output <file>` | Write JUnit XML to this file. |
+| `--har-output <file>` | Write every request and response to this file, as HAR. |
+| `--html-output <file>` | Write the run as [one page](#html-page) to open in a browser. |
+| `--hooks <file>` | A JavaScript module with `beforeRequest`, `afterResponse` and `authenticate` [hooks](/docs/hooks/). |
+| `--severity <json>` | The level of each [response check](#response-checks): `error`, `warn` or `off`, as `{"SCHEMA_CHECK":"warn"}`. |
+| `--allow-additional-properties` | Response fields the schema doesn't describe pass the schema check. |
+| `--fill-requests` | Fill in a required parameter or request body a step leaves out, from the OpenAPI document. See [Filling requests](#filling-requests). |
+| `--coverage` | Print which operations of each API the run called, and add them to the report. |
+| `--client-cert <file>`, `--client-key <file>` | A client certificate and its key (PEM), for APIs that require mTLS. |
+| `--ca-cert <file>` | A CA certificate (PEM) to trust for the API's server, such as a private CA. |
+| `--max-steps <n>` | Steps a workflow may take, retries and gotos included. Default 2000. |
+| `--request-timeout <ms>` | How long one request may take. Default 40000. Also `--max-fetch-timeout`. |
+| `--run-timeout <ms>` | How long the whole run may take. Default 3600000. Also `--execution-timeout`. |
+| `--no-secrets-masking` | Show credentials and secret inputs in the output and the report. |
+| `-v, --verbose` | Print every request and response. |
+
+Every option can also be set as an environment variable: `RAPIDOC_FLOW_SERVER`, `RAPIDOC_FLOW_INPUT`, `RAPIDOC_FLOW_WORKFLOW` and so on. Lists are comma-separated, and a switch such as `RAPIDOC_FLOW_COVERAGE` takes `true`. `RAPIDOC_FLOW_SEVERITY` also takes `SCHEMA_CHECK=warn,STATUS_CODE_CHECK=off`. `RAPIDOC_FLOW_SECRETS_MASKING=false` is `--no-secrets-masking`. An option given on the command line wins.
+
+The options have Redocly Respect's names where the meaning is the same, and its spellings `--max-fetch-timeout` and `--execution-timeout` work too, so a Respect command line mostly needs only the command renamed. Respect's `REDOCLY_CLI_RESPECT_*` variables are not read: rename them to `RAPIDOC_FLOW_*`.
+
+## Response checks
+
+After a step's success criteria, each response is checked against the step's OpenAPI operation:
+
+| Check | Passes when |
+| :--- | :--- |
+| `STATUS_CODE_CHECK` | The status is one the operation documents: exactly, as a range such as `2XX`, or through `default`. |
+| `CONTENT_TYPE_CHECK` | A response with a body has a content type documented for that status. |
+| `RESPONSE_HEADER_CHECK` | The headers documented as `required` for that status are there. |
+| `SCHEMA_CHECK` | A JSON body matches the schema documented for that status and content type. |
+
+Every check is an error by default, so a response the OpenAPI document doesn't describe fails the step, even when its success criteria hold. `--severity` sets a check to `warn`, which prints it and lets the step pass, or to `off`:
+
+```bash
+rapidoc flow run checkout.arazzo.yaml --severity '{"SCHEMA_CHECK":"warn","RESPONSE_HEADER_CHECK":"off"}'
+```
+
+The schema check uses JSON Schema 2020-12, with OpenAPI 3.0's `nullable` and Swagger 2.0 schemas brought to it. An object schema with `properties` rejects fields it doesn't describe, as Respect does; `--allow-additional-properties` lets them pass. A schema that says `additionalProperties` keeps its own rule. In a schema combined with `allOf`, `oneOf` or `anyOf`, the fields of the schema and of the branches that match all count as described. A schema that can't be read, such as one with a `$ref` to nothing, is reported as a `SCHEMA_CHECK` warning and the body is not checked. A check with nothing to compare against, such as a response with no body or a step with `x-operation`, is not reported. Each check is in the report, with the step's attempts.
+
+### How a failure reads
+
+Each failure says what was expected and what came back, in the terminal, the reports, the GitHub annotations and the run panel alike:
+
+| Failure | Message |
+| :--- | :--- |
+| A success criterion | `expected $statusCode == 200, got HTTP 503`; `expected $response.body#/status == 'approved', got 'placed'` |
+| A step without criteria gets an error status | `expected a 2xx status (the step has no success criteria), got HTTP 404` |
+| `STATUS_CODE_CHECK` | `expected a status getPet documents (200, 404), got HTTP 418` |
+| `CONTENT_TYPE_CHECK` | `expected application/json from getPet, got text/html` |
+| `RESPONSE_HEADER_CHECK` | `expected the X-Rate-Limit header login documents as required for HTTP 200, got none` |
+| `SCHEMA_CHECK` | `the HTTP 200 body of getOrderById doesn't match its schema: /petId is "abc", expected integer; /status is "lost", expected one of "placed", "approved", "delivered"; /name is missing (required)` (the first three problems, and how many more) |
+| The server can't be reached | `could not reach api.example.com: connection refused` (or host not found, the connection was reset, its TLS certificate was not accepted) |
+| A response takes too long | `no response within 40000 ms (--request-timeout)` |
+| A step reads `$workflows.<id>` of a workflow that has not run | `workflow login has not run, and this step reads $workflows.login: run it first` (list it in the workflow's `dependsOn`) |
+| A path parameter has no value | `path parameter petId has no value: the step sets it from $inputs.petId, which was not given` |
+| A called workflow fails | `called workflow login failed at step getToken: expected $statusCode == 200, got HTTP 401` |
+| A required input is missing | `missing inputs username, password: pass --input username=… --input password=…` |
+
+## Filling requests
+
+`--fill-requests` fills in what a step leaves out: a required path, query, header or cookie parameter, and a required request body. The value is the OpenAPI example; without one, a value is built from the schema: its `default`, `const` or first `enum` value, else a value of its type and format, and for an object, its required properties. The values are fixed, so runs repeat, and each step lists what it got as `filled` in the report.
+
+It is off by default, unlike in Respect: a step that forgot a required parameter fails, instead of being sent with a made-up value.
+
+## Coverage
+
+`--coverage` prints, for each API, how many of its operations the run called; with `--verbose`, also the ones it didn't. The report has the full list under `results.extra["rapidoc.flow"].coverage`, with the statuses each operation answered. Like Respect's `--coverage`, it shows what the workflows exercise, not whether it works.
+
+## Results and exit codes
+
+| Code | Meaning |
+| :--- | :--- |
+| 0 | Every workflow passed. |
+| 1 | A workflow failed: a step's success criteria, a [response check](#response-checks) set to `error`, or the HTTP status of a step without criteria. A workflow whose `dependsOn` failed is skipped. |
+| 2 | A wrong command line, such as an unknown option or a workflow that isn't in the files. |
+| 3 | Something could not run: a file or spec that can't be read, a mistake in a workflow ([a mistyped expression, step or operation](#checking-the-files-first)), a missing server or input, a workflow that uses what the runner doesn't support yet, or the run timeout. |
+
+Code 3 wins over 1, because a broken test setup says nothing about the API.
+
+## Secrets in the output
+
+The terminal and the output files never show `Authorization`, `Cookie` or `Set-Cookie` headers, the header or query parameter of an `apiKey` scheme, a credential value anywhere it appears (a token echoed in a response body, say), or inputs with `format: password` or `writeOnly: true`. Each is replaced with `********`.
+
+## Output files
+
+`--output-dir flow-results` writes all four files there: `report.json`, `junit.xml`, `run.har` and `report.html`. `--json-output`, `--junit-output`, `--har-output` and `--html-output` each write one file at a path of their own, and win over `--output-dir` for that file. All four come from the same run and are masked the same way.
+
+### The report
+
+`report.json` is a [CTRF](https://ctrf.io) report (Common Test Report Format, spec 0.3.0), an open JSON format for test results. Tools that read CTRF, such as GitHub's CTRF test reporter and the CTRF plugins for Slack and Jenkins, show a run without any setup.
+
+Each workflow is a CTRF test and each of its steps a CTRF step:
+
+| CTRF field | What it holds |
+| :--- | :--- |
+| `name`, `testId` | The workflow's id, and `file#workflowId` |
+| `status` | `passed`, `failed` or `skipped`; `other` for a workflow that couldn't run, with `rawStatus: "error"` |
+| `suite`, `filePath`, `line` | The Arazzo file, and the line the workflow starts on |
+| `message` | Why it failed, was skipped or couldn't run |
+| `parameters` | The workflow's inputs, masked |
+| `steps` | One per step: `passed`, `failed`, or `skipped` for a step never reached |
+| `attachments` | The HAR file, when one is written |
+| `results.errors` | Files that couldn't be loaded |
+
+What CTRF has no field for is in each object's `extra`, under `"rapidoc.flow"`. On a step that's its line, its operation (or `calls`, the workflow a step calls), what `--fill-requests` filled in, and each attempt, with its checks, request, response and `harEntry`, the index of its request in the HAR file. On a test it's the workflow's outputs. On `results` it's the run's result, totals, servers (and `mocked`, the sources `--mock` served) and, with `--coverage`, the coverage, and `formatVersion`, the version of these fields, now 1.
+
+The steps of a workflow that a step calls are listed under the calling workflow, named `callingStep › step`, before the calling step itself.
+
+```json
+{
+  "reportFormat": "CTRF",
+  "specVersion": "0.3.0",
+  "results": {
+    "tool": { "name": "rapidoc flow run", "version": "1.1.0" },
+    "summary": { "tests": 2, "passed": 1, "failed": 1, "skipped": 0, "pending": 0, "other": 0, "start": 1765900000000, "stop": 1765900000120 },
+    "tests": [{
+      "testId": "workflows/ship-a-parcel.arazzo.yaml#shipParcel",
+      "name": "shipParcel",
+      "status": "failed",
+      "duration": 11,
+      "suite": ["workflows/ship-a-parcel.arazzo.yaml"],
+      "filePath": "workflows/ship-a-parcel.arazzo.yaml",
+      "line": 12,
+      "message": "at step book: expected $statusCode == 201, got HTTP 401",
+      "parameters": { "weight": 2 },
+      "steps": [{
+        "name": "book",
+        "status": "failed",
+        "extra": { "rapidoc.flow": {
+          "line": 30,
+          "operation": { "source": "shipments", "operationId": "createShipment", "method": "POST", "path": "/shipments" },
+          "attempts": [{
+            "attempt": 1, "result": "failed", "durationMs": 11, "status": 401, "harEntry": 3,
+            "checks": [{ "check": "SUCCESS_CRITERIA_CHECK", "passed": false, "severity": "error", "message": "expected $statusCode == 201, got HTTP 401" }],
+            "request": { "method": "POST", "url": "…", "headers": { "Authorization": "********" } },
+            "response": { "status": 401, "headers": { }, "body": { } }
+          }]
+        } }
+      }],
+      "attachments": [{ "name": "run.har", "contentType": "application/json", "path": "run.har" }],
+      "extra": { "rapidoc.flow": { "outputs": null } }
+    }],
+    "extra": { "rapidoc.flow": { "formatVersion": 1, "result": "failed", "servers": { "shipments": "http://localhost:4010/shipments" } } }
+  }
+}
+```
+
+A step lists every attempt, so retries show. A failed success criterion reads `expected <criterion>, got <what the step found>` here, in JUnit, in the GitHub annotations, in the terminal and in the run panel: the value of the expression a simple comparison checks (`expected $response.body#/status == 'approved', got 'placed'`), else the response's status (`got HTTP 401`).
+
+### JUnit XML
+
+CI systems that read JUnit XML show the run as tests: GitLab (`artifacts:reports:junit`), Jenkins, Azure Pipelines, and GitHub through a test reporter action. Each workflow is a `<testsuite>` named `file#workflowId`, and each step is a `<testcase>`. A failed step has a `<failure>` with its criterion, the response status and the body. A step the run never reached is `<skipped/>`. A step's retries are one test case, with each attempt listed in `<system-out>`.
+
+### HAR file
+
+`run.har` is HAR 1.2, readable by browser developer tools and HAR viewers: one entry per request, retries included (and a request sent again after a 401 with fresh credentials from `authenticate`), in the order sent, and one page per workflow run. It holds the request as it was sent, after the `beforeRequest` hook. Each entry also has `_workflowId`, `_stepId`, `_attempt`, `_result`, `_checks` and `_source`, its source description, and the log has `_servers`, each source's server. Bodies longer than 1 MB are cut, with `_truncated: true`.
+
+### HTML page
+
+`report.html` shows the run in a browser, with nothing else to install or serve: download the CI artifact and open the file. At the top are the run's result, under the heading **RapiFlow report**, and its servers (and how many Arazzo files it ran, when more than one). A card per workflow, failed ones first, with the check that failed, is in a column on the left; a run of several Arazzo files groups the cards under each file's name, the files with failures first, (above the viewer on a narrow screen), and stays in view as the page scrolls; the cards are how you pick a workflow, and picking one scrolls the viewer into view when its top is out of sight. Beside it, `<rapi-flow>` draws the chosen workflow, always in the expanded view, with its recorded run: each step passed (green), failed (red) or not reached (faded), with its number of attempts, and the run panel lists the request and response of every attempt. Clicking a step opens its entries.
+
+The page holds everything it shows: the report, each Arazzo file with its OpenAPI documents as the run read them, and the `<rapi-flow>` bundle with its license notices, about 400 KB in all. It sends no requests and runs nothing. The same view is in any page with `<rapi-flow>`: see [Viewing a recorded run](/docs/running/#viewing-a-recorded-run).
+
+## Replaying a run
+
+A run can be run again from its output files, to retry it or to see a failure from CI on your machine.
+
+**The same test again**, against a live server or the mock: `--from-report` reads the Arazzo files, the workflows and their inputs from a `report.json`.
+
+```bash
+rapidoc flow run --from-report flow-results/report.json --server shipments=https://staging.example.com
+```
+
+`--workflow` picks some of the report's workflows and `--input` overrides a recorded input. Masked inputs (`format: password`, `writeOnly`) aren't in the report, so they come from `--input` again. The servers aren't taken from the report: requests go where `--server`, `--mock` or the specs say.
+
+**A failed CI run, exactly, offline**: `rapidoc mock --har` answers each request with the response recorded in `run.har`, matched by method, path and then order, so the same steps get the same responses and fail the same way. Each source is served under `/<source>`, and the mock prints the line that replays the run:
+
+```bash
+rapidoc mock --har flow-results/run.har
+#  • Replay:   rapidoc flow run --server shipments=http://localhost:4010/shipments
+rapidoc flow run checkout.arazzo.yaml --server shipments=http://localhost:4010/shipments
+```
+
+A request the recording doesn't have gets 404; one recorded several times gets the recorded responses in turn, then the last one again. A request that got no response when recorded (a timeout) isn't played back. Responses hold what the HAR file holds, masked values included.
+
+## GitHub Actions
+
+In GitHub Actions (`GITHUB_ACTIONS=true`), with no option to set:
+
+- Each failed workflow gets an error annotation on the line of its failed step in the Arazzo file, shown on the pull request's changed files.
+- A table of the workflows and their results goes to the job's summary page (`$GITHUB_STEP_SUMMARY`).
+
+The [RapiFlow action](https://github.com/rapi-doc/rapiflow-action) runs the command and uploads the output files as an artifact, also when workflows fail, then fails the step:
+
+```yaml
+- uses: actions/checkout@v4
+- uses: rapi-doc/rapiflow-action@v1
+  with:
+    files: workflows/checkout.arazzo.yaml
+    server: shipments=${{ vars.STAGING_URL }}
+  env:
+    RAPIDOC_FLOW_AUTH_BEARER_AUTH: ${{ secrets.STAGING_TOKEN }}
+```
+
+Its inputs are the command's options (`files`, `workflow`, `skip`, `inputs`, `server`, `mock`, `output-dir`, and `args` for the rest); credentials stay in `env`. To run against the mock, with no server and no credentials, replace `server` and `env` with `mock: true`:
+
+```yaml
+- uses: rapi-doc/rapiflow-action@v1
+  with:
+    files: workflows/checkout.arazzo.yaml
+    mock: true
+```
+
+Its outputs are `result` (`passed`, `failed` or `error`), `exit-code`, and the paths of `report.json` and `report.html`. Without the action, the same in two steps:
+
+```yaml
+- run: npx @rapidoc/cli flow run --server api=${{ vars.STAGING_URL }} --output-dir flow-results
+  env:
+    RAPIDOC_FLOW_AUTH_BEARER_AUTH: ${{ secrets.STAGING_TOKEN }}
+- uses: actions/upload-artifact@v4
+  if: always()
+  with: { name: flow-results, path: flow-results }
+```
+
+## GitLab CI
+
+GitLab reads the JUnit XML file as the job's test report, so each workflow shows as a test suite on the merge request and in the pipeline's **Tests** tab. Keep the folder as an artifact, also when workflows fail, to open `report.html` from the job page:
+
+```yaml
+api-workflows:
+  image: node:22
+  script:
+    - npx -y @rapidoc/cli flow run workflows/checkout.arazzo.yaml --server shipments=$STAGING_URL --output-dir flow-results
+  artifacts:
+    when: always
+    paths: [flow-results/]
+    reports:
+      junit: flow-results/junit.xml
+```
+
+Set the credentials as masked CI/CD variables, such as `RAPIDOC_FLOW_AUTH_BEARER_AUTH`: the job reads them from the environment. The step annotations and job summary are for GitHub Actions only; in GitLab, the failed step is in the test report and in `report.html`.
+
+Source: https://flow.rapidocui.com/docs/ci/
+
+---
+
+# RapiFlow and Other Arazzo Tools
+
+> What RapiFlow does with an Arazzo file next to other Arazzo validators and runners, including what it does not do yet.
+
+Arazzo tools mostly do one of three things: validate a file, run its workflows, or draw them. RapiFlow does all three from one file, and shows a run on the diagram. This page says what it does, what it does not do yet, and how it sits next to the tools that also validate and run.
+
+## Validating and running
+
+The rows and the other tools' answers are those of [UseArazzo's comparison](https://usearazzo.com/compare/) of 15 December 2026, which tested each tool's current release; RapiFlow's column is ours, from the development version of `@rapidoc/cli` that follows 1.0.0. Check a tool's own documentation before you rely on a cell: every one of these projects is moving quickly.
+
+<span role="img" aria-label="Yes" title="Yes" style="color:#16a34a;font-weight:700;font-size:1.15em">✓</span> yes, <span role="img" aria-label="No" title="No" style="color:#dc2626;font-weight:700;font-size:1.15em">✕</span> no, <span role="img" aria-label="Partly" title="Partly" style="color:#d97706;font-weight:700;font-size:1.15em">~</span> partly. "Not documented" means the source gives no answer.
+
+| | RapiFlow | UseArazzo | Redocly CLI | Jentic |
+| :--- | :---: | :---: | :---: | :---: |
+| Validates Arazzo 1.0 | <span role="img" aria-label="Yes" title="Yes" style="color:#16a34a;font-weight:700;font-size:1.15em">✓</span> | <span role="img" aria-label="Yes" title="Yes" style="color:#16a34a;font-weight:700;font-size:1.15em">✓</span> | <span role="img" aria-label="Yes" title="Yes" style="color:#16a34a;font-weight:700;font-size:1.15em">✓</span> | <span role="img" aria-label="Yes" title="Yes" style="color:#16a34a;font-weight:700;font-size:1.15em">✓</span> |
+| Validates Arazzo 1.1 | <span role="img" aria-label="Yes" title="Yes" style="color:#16a34a;font-weight:700;font-size:1.15em">✓</span> | <span role="img" aria-label="Yes" title="Yes" style="color:#16a34a;font-weight:700;font-size:1.15em">✓</span> | <span role="img" aria-label="Yes" title="Yes" style="color:#16a34a;font-weight:700;font-size:1.15em">✓</span> | <span role="img" aria-label="No" title="No" style="color:#dc2626;font-weight:700;font-size:1.15em">✕</span> |
+| Runs workflows | <span role="img" aria-label="Yes" title="Yes" style="color:#16a34a;font-weight:700;font-size:1.15em">✓</span> | <span role="img" aria-label="Yes" title="Yes" style="color:#16a34a;font-weight:700;font-size:1.15em">✓</span> | <span role="img" aria-label="Yes" title="Yes" style="color:#16a34a;font-weight:700;font-size:1.15em">✓</span> | <span role="img" aria-label="Yes" title="Yes" style="color:#16a34a;font-weight:700;font-size:1.15em">✓</span> |
+| Runs Arazzo 1.1 workflows (AsyncAPI steps aside) | <span role="img" aria-label="Partly" title="Partly" style="color:#d97706;font-weight:700;font-size:1.15em">~</span> Some features | <span role="img" aria-label="Yes" title="Yes" style="color:#16a34a;font-weight:700;font-size:1.15em">✓</span> | <span role="img" aria-label="Partly" title="Partly" style="color:#d97706;font-weight:700;font-size:1.15em">~</span> Some features | Not documented |
+| Command line, for a terminal and CI | <span role="img" aria-label="Yes" title="Yes" style="color:#16a34a;font-weight:700;font-size:1.15em">✓</span> | <span role="img" aria-label="Yes" title="Yes" style="color:#16a34a;font-weight:700;font-size:1.15em">✓</span> | <span role="img" aria-label="Yes" title="Yes" style="color:#16a34a;font-weight:700;font-size:1.15em">✓</span> | <span role="img" aria-label="Yes" title="Yes" style="color:#16a34a;font-weight:700;font-size:1.15em">✓</span> |
+| Runs workflows from your own code | <span role="img" aria-label="No" title="No" style="color:#dc2626;font-weight:700;font-size:1.15em">✕</span> No documented API | <span role="img" aria-label="Yes" title="Yes" style="color:#16a34a;font-weight:700;font-size:1.15em">✓</span> | <span role="img" aria-label="No" title="No" style="color:#dc2626;font-weight:700;font-size:1.15em">✕</span> | <span role="img" aria-label="Yes" title="Yes" style="color:#16a34a;font-weight:700;font-size:1.15em">✓</span> |
+| Catches a typo in an expression's syntax (`.output.` for `.outputs.`) | <span role="img" aria-label="Yes" title="Yes" style="color:#16a34a;font-weight:700;font-size:1.15em">✓</span> | <span role="img" aria-label="Yes" title="Yes" style="color:#16a34a;font-weight:700;font-size:1.15em">✓</span> | <span role="img" aria-label="No" title="No" style="color:#dc2626;font-weight:700;font-size:1.15em">✕</span> | <span role="img" aria-label="Yes" title="Yes" style="color:#16a34a;font-weight:700;font-size:1.15em">✓</span> |
+| Catches a mistyped step name in an expression | <span role="img" aria-label="Yes" title="Yes" style="color:#16a34a;font-weight:700;font-size:1.15em">✓</span> | <span role="img" aria-label="No" title="No" style="color:#dc2626;font-weight:700;font-size:1.15em">✕</span> | <span role="img" aria-label="Yes" title="Yes" style="color:#16a34a;font-weight:700;font-size:1.15em">✓</span> | <span role="img" aria-label="No" title="No" style="color:#dc2626;font-weight:700;font-size:1.15em">✕</span> |
+| Catches a mistyped `operationId` | <span role="img" aria-label="Yes" title="Yes" style="color:#16a34a;font-weight:700;font-size:1.15em">✓</span> | <span role="img" aria-label="No" title="No" style="color:#dc2626;font-weight:700;font-size:1.15em">✕</span> | <span role="img" aria-label="Yes" title="Yes" style="color:#16a34a;font-weight:700;font-size:1.15em">✓</span> | <span role="img" aria-label="No" title="No" style="color:#dc2626;font-weight:700;font-size:1.15em">✕</span> |
+| Checks responses against the OpenAPI spec | <span role="img" aria-label="Yes" title="Yes" style="color:#16a34a;font-weight:700;font-size:1.15em">✓</span> | <span role="img" aria-label="No" title="No" style="color:#dc2626;font-weight:700;font-size:1.15em">✕</span> | <span role="img" aria-label="Yes" title="Yes" style="color:#16a34a;font-weight:700;font-size:1.15em">✓</span> | <span role="img" aria-label="No" title="No" style="color:#dc2626;font-weight:700;font-size:1.15em">✕</span> |
+| Custom validation rules | <span role="img" aria-label="No" title="No" style="color:#dc2626;font-weight:700;font-size:1.15em">✕</span> | <span role="img" aria-label="Yes" title="Yes" style="color:#16a34a;font-weight:700;font-size:1.15em">✓</span> | <span role="img" aria-label="Yes" title="Yes" style="color:#16a34a;font-weight:700;font-size:1.15em">✓</span> | <span role="img" aria-label="Yes" title="Yes" style="color:#16a34a;font-weight:700;font-size:1.15em">✓</span> |
+| Traces runs with OpenTelemetry | <span role="img" aria-label="No" title="No" style="color:#dc2626;font-weight:700;font-size:1.15em">✕</span> | <span role="img" aria-label="Yes" title="Yes" style="color:#16a34a;font-weight:700;font-size:1.15em">✓</span> | <span role="img" aria-label="No" title="No" style="color:#dc2626;font-weight:700;font-size:1.15em">✕</span> | <span role="img" aria-label="No" title="No" style="color:#dc2626;font-weight:700;font-size:1.15em">✕</span> |
+| Runs AsyncAPI steps | <span role="img" aria-label="No" title="No" style="color:#dc2626;font-weight:700;font-size:1.15em">✕</span> | <span role="img" aria-label="No" title="No" style="color:#dc2626;font-weight:700;font-size:1.15em">✕</span> | <span role="img" aria-label="No" title="No" style="color:#dc2626;font-weight:700;font-size:1.15em">✕</span> | <span role="img" aria-label="No" title="No" style="color:#dc2626;font-weight:700;font-size:1.15em">✕</span> |
+
+Spectral, Speakeasy's `openapi` and libopenapi also validate Arazzo; that comparison covers them.
+
+> **Note: Where RapiFlow is behind**
+> - **No library API.** `rapidoc flow run` is a command. The runtime behind it is the one `<rapi-flow>` and the MCP server use, but it is not documented for calling from your own code.
+>   - **No custom rules.** The validation rules are fixed. [Hooks](/docs/hooks/) change requests and responses of a run, not what is valid.
+>   - **No OpenTelemetry.** A run's record is its CTRF report and HAR file.
+>   - **Arazzo 1.1 runs in part.** Every 1.1 document validates, and `$workflows.<id>.steps.<stepId>` and the other 1.1 expressions are checked, but `in: querystring` parameters and AsyncAPI steps do not run.
+
+## In the page and around it
+
+These are not in that comparison, which covers validating and running. Other tools draw workflows too: Jentic's [Arazzo UI](https://jentic.com/product/arazzo-ui) is an open-source viewer with flow and sequence diagrams. We have not tested it against the list below.
+
+| | RapiFlow |
+| :--- | :--- |
+| Draws the workflow | A diagram of steps, branches, retries and the values passed between them, in the page with [`<rapi-flow>`](/docs/quickstart/) or as static SVG at build time in a [portal](https://portal.rapidocui.com/docs/configuration/workflows/). |
+| Runs in the reader's browser | A **Run workflow** button in the docs, with a log of every request and response, against the API or an [in-browser mock](/docs/running/#the-in-browser-mock). |
+| Ties each step to the API reference | Clicking a step scrolls a paired [`<rapi-doc>`](/docs/pairing/) to its operation; they share the server and the credentials. |
+| Shows a CI run on the diagram | [`report.html`](/docs/ci/#html-page) is one file with the failed step marked on the diagram and its request, response and failed check beside it. |
+| Brings its own stateful mock | [`--mock`](/docs/ci/#against-the-mock-with-no-server) starts RapiMock for the run, so workflows are tested before the API exists. |
+| Replays a failed run offline | [`rapidoc mock --har`](/docs/ci/#replaying-a-run) answers with the responses a run recorded. |
+| Serves workflows to AI agents | Each workflow is an [MCP tool](https://rapidocui.com/docs/mcp/server/#workflows-as-tools), from the same runtime. |
+| Reports in standard formats | CTRF, JUnit XML, HAR and SARIF: see [Standards and Conformance](/docs/conformance/). |
+
+## Conformance results
+
+On the [Arazzo conformance suite](/docs/conformance/#the-arazzo-conformance-suite), our own run of RapiFlow passes all 127 scored validation cases and all 14 scored execution cases. That page says how the run was made and how much weight to give it. For the other tools, the suite publishes its own results with each tool's version and test date; we don't copy them here, since a number is only as current as the release it was measured on.
+
+## Coming from Redocly Respect
+
+`rapidoc flow run` takes Respect's option names where the meaning is the same, so a Respect command line mostly needs only the command renamed. [Running in CI](/docs/ci/#options) lists the options and the differences, such as `--fill-requests` being off by default.
+
+Source: https://flow.rapidocui.com/docs/compare/
+
+---
+
+# Standards and Conformance
+
+> The standards RapiFlow reads and writes (Arazzo 1.0 and 1.1, CTRF, JUnit XML, HAR, SARIF, MCP) and how it scores on the Arazzo conformance suite.
+
+RapiFlow reads a standard and writes standards. A workflow written for it is plain Arazzo, and its results open in the tools you already use.
+
+## What it reads
+
+| Standard | Support |
+| :--- | :--- |
+| [Arazzo](https://spec.openapis.org/arazzo/latest.html) 1.0 | Validated and run. [What runs](/docs/running/#what-runs) lists the features. |
+| Arazzo 1.1 | Validated in full. Run where a document uses what 1.0 also has; AsyncAPI steps and `in: querystring` are reported as not run yet. |
+| OpenAPI 3.0, 3.1, 3.2 and Swagger 2.0 | The API sources of a workflow. Responses are checked against them in [CI](/docs/ci/#response-checks). |
+| AsyncAPI 2 and 3 | Read by `rapidoc validate` to check a step's operation and `action`. Not run. |
+| JSON Schema 2020-12 | Workflow inputs and the response schema check. |
+| RFC 9535 JSONPath, JSON Pointer | `jsonpath` criteria; `$response.body#/pointer`. |
+
+RapiFlow's own additions to Arazzo are `x-` fields, which other tools ignore: see [Arazzo Extensions](/docs/extensions/).
+
+## What it writes
+
+| Format | From | Read by |
+| :--- | :--- | :--- |
+| [CTRF](https://ctrf.io) 0.3 (`report.json`) | `flow run` | CTRF's reporters for GitHub, Slack, Teams and others; `<rapi-flow>` itself, to show the run. |
+| JUnit XML (`junit.xml`) | `flow run` | GitLab, Jenkins, Azure Pipelines, CircleCI, GitHub test reporter actions. |
+| HAR 1.2 (`run.har`) | `flow run` | Browser developer tools and HAR viewers; `rapidoc mock --har`, to replay the run. |
+| HTML (`report.html`) | `flow run` | A browser: one self-contained file, no server. |
+| SARIF 2.1.0 | `validate --format sarif` | GitHub code scanning and other SARIF viewers. |
+| [MCP](https://modelcontextprotocol.io) tools | `rapidoc mcp`, the portal's `/mcp`, Export MCP Server | AI agents: one tool per workflow. |
+
+The fields RapiFlow adds to a CTRF report are under `extra["rapidoc.flow"]`, and those it adds to a HAR entry start with `_`, as each format provides for. [Running in CI](/docs/ci/#output-files) describes each file.
+
+## The Arazzo conformance suite
+
+[Arazzo Conformance](https://github.com/api-evangelist/arazzo-conformance), by API Evangelist, is a public test suite for Arazzo tools. It has two parts:
+
+- **Validation**: valid and invalid Arazzo 1.0.1 and 1.1.0 documents, its own and those of the OpenAPI Initiative's schema tests. A tool passes a case when it calls the document valid or invalid as the specification says.
+- **Execution**: workflows run against a small mock pet store. A tool passes a case when the run succeeds or fails as expected and the mock saw exactly the expected requests, in order, with the expected values.
+
+Cases where the specification itself is unclear are marked contested and not scored: nine validation cases and two execution cases.
+
+| Part | RapiFlow | Scored cases |
+| :--- | :--- | :--- |
+| Validation, Arazzo 1.1.0 | 83 | 83 |
+| Validation, Arazzo 1.0.1 | 44 | 44 |
+| **Validation, all** | **127** | **127** |
+| **Execution** | **14** | **14** |
+
+> **Caution: How to read these numbers**
+> This is our own run, not the suite's published result: RapiFlow is not yet one of the tools the suite lists, and the suite's maintainers have not run it.
+>
+>   - **Run on** 2026-12-18, against the suite at commit `94be699`, with `rapidoc validate` and `rapidoc flow run` from the development version of `@rapidoc/cli` that follows 1.0.0.
+>   - **Method**: every case document through `rapidoc validate`, its exit code as the verdict; every execution workflow through `rapidoc flow run` against a mock that behaves as the suite's does, judged by the suite's rule.
+>   - **A first run scored 106 of 127** on validation. The misses were rules the specification states in its text and two valid documents called invalid; they were fixed, and the fixes are what the [rules table](/docs/validating/#rules-the-schema-does-not-check) lists. A score reached that way says less than a first-run score.
+>   - **One verdict is right for an incidental reason**: a document of the OpenAPI Initiative's tests names a source file the suite does not include, and is called invalid for that.
+
+For other tools' results, see the [suite's own results](https://github.com/api-evangelist/arazzo-conformance), which give each tool's version and test date.
+
+### What the score does not cover
+
+The execution cases are Arazzo 1.0.1 workflows. Passing them says nothing about what RapiFlow does not run yet: AsyncAPI steps, `xpath` criteria, `in: querystring` parameters and actions that go to another workflow. `rapidoc validate` accepts these and warns that they won't run.
+
+Source: https://flow.rapidocui.com/docs/conformance/
+
+---
+
+# Embedding in Posts and Tutorials
+
+> Put an Arazzo workflow in a blog post, a tutorial or any web page with <rapi-flow>, as a diagram that matches the page or an animation that tells the workflow's story, and as an animated SVG where a page can't run scripts.
+
+`<rapi-flow>` is a web component, so a workflow goes into a blog post, a tutorial or a docs page as one script and one tag, in any site that lets a page load a script. It needs no `<rapi-doc>` on the page: it fetches the Arazzo spec and the OpenAPI specs it names itself. Set to show just the diagram, it reads as a figure in the article, and with `animate` it plays the workflow's story: each call, a retry, the branch a failure takes.
+
+```html
+<script type="module" src="https://unpkg.com/rapidoc/dist/rapidoc-flow-min.js"></script>
+
+<rapi-flow
+  arazzo-url="https://rapidocui.com/specs/petstore.arazzo.yaml"
+  workflow-id="adoptPet"
+  workflow-picker="none"
+  allow-try="false"
+  view="minimal"
+  color-scheme="auto"
+  animate="happy"
+></rapi-flow>
+```
+
+The script is `rapidoc-flow-min.js`, the whole element in one file with nothing else to load (344 KB minified, about a third of that compressed). Load it once per page, wherever the post's platform takes a script: the page's `<head>`, or before the first `<rapi-flow>`.
+
+## A diagram for an article
+
+Each attribute in the example takes away part of the interactive element. The source panel (the Arazzo spec's URL and its API sources) and the Minimal / Compact / Expanded picker are hidden by default; `show-source-panel="true"` and `show-view-picker="true"` show them.
+
+| Attribute | In a post |
+| :--- | :--- |
+| `workflow-id="adoptPet"` | Shows the one workflow the post is about. |
+| `workflow-picker="none"` | Hides the dropdown of the Arazzo spec's other workflows. |
+| `allow-try="false"` | Hides the run panel: the inputs form, the Run button and the Execution Log. The reader can't send a request, and the element never does. |
+| `view="minimal"` | Smaller boxes, with each step's name, method and path, so more of the workflow fits the column. `compact` and `expanded` show more of each step. |
+| `color-scheme="auto"` | Follows the page's light or dark theme (the default is `dark`). |
+
+When the post has its own heading for the workflow, `show-info="false"` hides the workflow's title and description too. With `workflow-picker="none"` as well, nothing is left above the diagram but the animation's control. To hide only the description, use CSS (`workflow-title` is the part of the title):
+
+```css
+rapi-flow::part(workflow-description) {
+  display: none;
+}
+```
+
+Clicking a step still shows its details: its operation, parameters, success criteria and actions.
+
+## Matching the page
+
+- **Colors.** `color-scheme="auto"` reads the page's CSS `color-scheme` and follows it when the reader switches theme; a page that declares none gets the reader's system setting. `theme` takes one of the presets (`amber`, `cobalt`, `jade`, `indigo`, `ember`, `carbon`) or the site's brand color as a hex code, such as `theme="#2563eb"`.
+- **Size.** The element is a block as wide as the post's column, and as tall as its diagram. To keep a long workflow from taking over the page, cap the diagram, which then scrolls inside: `rapi-flow::part(diagram) { max-height: 32rem; }`.
+- **The page's own markup.** `slot="header"` and `slot="footer"` put the post's markup inside the element, such as a caption under the figure. It stays in the page's DOM, so the post's CSS styles it ([Slots & Styling](/docs/styling/)).
+
+## Telling the story with animation
+
+With `animate`, the workflow plays through its diagram: a dot travels the lines, and each step's box lights up with its result. Nothing is sent, so it works without a server, a mock or credentials, and it starts when the diagram scrolls into view, which suits a long post. The play, replay and speed buttons above the diagram let the reader pause it.
+
+| `animate` | For a post that |
+| :--- | :--- |
+| `happy` | Walks through the workflow as it is meant to go |
+| `tour` | Explains how it handles failures: the default path, then each branch, each with a label such as Retry · recovers |
+| A scenario, such as `pay:503,200` | Tells one story: here, the payment fails once with 503, the retry succeeds |
+| `report` with `report-url` | Shows a real run: the one a CI job recorded |
+
+A tutorial can follow along: the `animate-step` event names each step as it plays, so the page can highlight the paragraph about it ([Animating Workflows](/docs/animation/#events)).
+
+> **Note:**
+> The animation is in `rapidoc` 15.3 and later. A post that pins a version, such as `https://unpkg.com/rapidoc@15.3/dist/rapidoc-flow-min.js`, keeps the element it was written for when RapiFlow changes.
+
+## Where the files come from
+
+The element fetches the Arazzo spec and the OpenAPI specs it names, from the URLs in `sourceDescriptions`, taken relative to the Arazzo spec.
+
+- **On the same site as the post**, they load as they are: put them next to the post, such as `/posts/checkout/checkout.arazzo.yaml`.
+- **On another site**, that site must allow the post's site to read them (CORS: `Access-Control-Allow-Origin`). GitHub Pages and the raw files of a GitHub repository do; many other hosts don't.
+- **Inline**, with no file to host: a script on the page hands the documents to the element with `loadArazzo(arazzo, { sources })` ([Quickstart](/docs/quickstart/)).
+
+A live run, if `allow-try` is left on, calls the API from the reader's browser, so the API must allow that too. For most posts the animation tells the story without one.
+
+## Where a page can't run scripts
+
+Medium, dev.to, GitHub READMEs and most hosted Markdown strip `<script>`, so the element can't run there. Write the workflow into an animated SVG instead, with `renderArazzoWorkflow` of `@rapidoc/prerender`, and add it as an image: it plays the same animation with CSS, with no script ([An animated SVG](/docs/animation/#an-animated-svg)).
+
+```md
+![The checkout workflow: pay, then ship](./checkout.svg)
+```
+
+A RapiDoc Portal page has the `{% workflow %}` Markdoc tag, which shows the diagram even before the script loads ([the workflow tag](https://portal.rapidocui.com/docs/writing/markdoc/#workflow)).
+
+Source: https://flow.rapidocui.com/docs/embedding/
+
+---
+
+# Arazzo Extensions
+
+> The Arazzo vendor extensions <rapi-flow> supports - x-security, x-operation and x-allowReserved as Redocly Respect defines them, and its own x-mock-server-status-code.
+
+`<rapi-flow>` supports three vendor extensions of Arazzo, as [Redocly Respect](https://redocly.com/docs/respect/extensions/) defines them. They work in runs, in the diagram and in the [MCP export](https://rapidocui.com/docs/mcp/server/#workflows-as-tools). A fourth, `x-mock-server-status-code`, is RapiDoc's own and only fills the run panel's mock table.
+
+| Extension | On | What it does |
+| :--- | :--- | :--- |
+| [`x-security`](/docs/extensions/#credentials-in-the-workflow-x-security) | workflow, step | The credentials a request sends. |
+| [`x-operation`](/docs/extensions/#calls-outside-the-api-sources-x-operation) | step | Calls a URL outside the API sources. |
+| [`x-allowReserved`](#reserved-characters-in-query-values-x-allowreserved) | step parameter | Sends reserved characters in a query value unencoded. |
+| [`x-mock-server-status-code`](#mock-status-codes-x-mock-server-status-code) | step | The status codes the mock answers this step with in a run, prefilled in **Mock Response Status**. |
+
+## Credentials in the workflow (`x-security`)
+
+`<rapi-flow>` supports the `x-security` extension of [Redocly Respect](https://redocly.com/docs/respect/extensions/x-security), so an Arazzo spec can say which credentials each request sends instead of relying on what the reader typed into the Authentication section. Put it on a step, or on the workflow for every step:
+
+```yaml
+workflows:
+  - workflowId: adoptPet
+    inputs:
+      type: object
+      properties:
+        apiKey: { type: string, format: password }
+        token: { type: string, format: password }
+    x-security:                      # every step
+      - scheme: { type: http, scheme: bearer }
+        values: { token: $inputs.token }
+    steps:
+      - stepId: checkPet
+        operationId: getPetById
+        x-security:                  # this step only
+          - schemeName: api_key      # a scheme of the step's OpenAPI source
+            values: { apiKey: $inputs.apiKey }
+```
+
+- Each entry has either `schemeName` (a scheme in the step's source's `components.securitySchemes`) or an inline `scheme`, plus `values`: `apiKey` for an API key (`in: header`, `query` or `cookie`), `username` and `password` for HTTP Basic, `token` for HTTP Bearer, OAuth 2 and OpenID Connect.
+- Values are usually `$inputs.<name>`, or `$steps.<id>.outputs.<name>` for a token an earlier step returned. An input that is not given sends nothing for that entry.
+- The workflow's entries are sent first, then the step's, after the credentials entered in the page. Where two set the same header, query parameter or cookie, the later one wins, so the step's override the workflow's.
+- Inputs with `format: password` get a password field in the run panel, and the log shows them as `••••••`. The diagram lists each step's credentials under **Security** with the scheme, and never shows a value written into the file itself.
+- HTTP Digest is not supported: a browser cannot read the API's challenge across origins. A workflow that uses it is drawn, with a note that it cannot run.
+
+In an [MCP export](https://rapidocui.com/docs/mcp/server/#workflows-as-tools), password inputs are arguments of the workflow's tool, so the agent supplies them. To keep a secret away from the agent, leave it out of `x-security` and set the scheme's environment variable instead.
+
+## Calls outside the API sources (`x-operation`)
+
+A step can call an endpoint that no source description describes, such as a file download link an earlier step returned, or a third-party API, with the `x-operation` extension of [Redocly Respect](https://redocly.com/docs/respect/extensions/x-operation). It takes the place of `operationId`:
+
+```yaml
+steps:
+  - stepId: upload
+    operationId: uploadFile
+    outputs:
+      fileUrl: $response.body#/url
+  - stepId: download
+    x-operation:
+      url: $steps.upload.outputs.fileUrl   # or an absolute URL: https://cdn.example.com/files/{id}
+      method: get
+    successCriteria:
+      - condition: $statusCode == 200
+```
+
+- `url` is an absolute `http` or `https` URL, or a runtime expression; `{$inputs.x}` can be interpolated into a URL too. `method` is any HTTP method, in any case.
+- `parameters` work as for other steps: query, header and cookie values are added, and a path parameter fills its `{name}` in the URL. `requestBody`, `successCriteria`, actions and `outputs` are the same.
+- No source credentials are sent, since the URL belongs to no source. To send some, add [`x-security`](/docs/extensions/#credentials-in-the-workflow-x-security) with an inline `scheme` (`schemeName` has no source to look in).
+- The diagram draws the step with a dashed border, its method and URL, and an **external** tag. A URL computed from an earlier step lists that step under **URL**, like any value passed between steps. The step does not open anything in the reference.
+- Runs call the URL from the reader's browser, so that server must allow cross-origin requests from the docs site; the log says so when the request fails. A mock does not answer these steps.
+
+In an [MCP export](https://rapidocui.com/docs/mcp/server/#workflows-as-tools), the server makes the request. A URL written into the Arazzo spec is always called; a URL computed at run time (from an input or a response) is called only on a host the workflow names (its API sources' servers, or another step's written-out URL), so an agent or an API can't send the server to an address of its choosing. List more hosts in `MCP_EXTERNAL_HOSTS` (comma-separated, `*` for any), which the exported server, `rapidoc mcp serve` and `rapidoc serve` all read, or with the runtime's `externalHosts` option.
+
+## Reserved characters in query values (`x-allowReserved`)
+
+Query values are percent-encoded, so `https://a.example/x` is sent as `https%3A%2F%2Fa.example%2Fx`. When the API expects the value as is (a URL, a filter expression), set `x-allowReserved: true` on the step's parameter, the Arazzo counterpart of OpenAPI's `allowReserved`, as in [Redocly Respect](https://redocly.com/docs/respect/extensions/x-allow-reserved):
+
+```yaml
+parameters:
+  - name: filter
+    in: query
+    value: https://example.com/path/to;x,y
+    x-allowReserved: true        # ?filter=https://example.com/path/to;x,y
+```
+
+The reserved characters `: / ? [ ] @ ! $ & ' ( ) * + , ; =` are then sent unencoded; spaces and other characters are still encoded, and so is `#`, which would end the URL's query. A query parameter with `allowReserved: true` in the OpenAPI document is sent the same way without the extension; `x-allowReserved: false` turns that off for one step.
+
+## Mock status codes (`x-mock-server-status-code`)
+
+A workflow that shows a failure path, a retry or a `goto`, can carry the scenario it needs. Put the codes on the step, in the syntax of the [`mock-server-status-code`](https://rapidocui.com/docs/rapidoc/mocking/in-browser/#simulating-errors) attribute:
+
+```yaml
+steps:
+  - stepId: checkPet
+    operationId: getPetById
+    x-mock-server-status-code: "cycle:503,503,200"   # fails twice, then succeeds
+  - stepId: placeOrder
+    operationId: placeOrder
+    x-mock-server-status-code: "random:200,500"
+```
+
+The value fills the step's row of the run panel's [Mock Response Status](/docs/running/#the-in-browser-mock) table, where the reader can change it before a run: codes without a prefix are used in turn, one per attempt; `random:` picks one at random. A number (`404`) or a list (`[503, 200]`) works too. It only applies when the run is mocked (a paired element with `mock-server`, or `server-is-mock`); a real server, and the MCP export, ignore it. Arazzo allows `x-` extensions on steps, so the file stays valid for other tools.
+
+Source: https://flow.rapidocui.com/docs/extensions/
+
+---
+
+# Your First Arazzo File
+
+> Write a short Arazzo file beside your OpenAPI file, step by step. Name the calls, pass a value from one to the next, say what happens when one fails, then check and run it.
+
+An OpenAPI file says what each call of an API takes and returns. An [Arazzo](https://spec.openapis.org/arazzo/latest.html) file, next to it, says which calls to make, in what order, and what to do when one fails. RapiFlow draws that file, plays it, and runs it as a test.
+
+This page writes one for a small coffee shop API: pick a drink, order it, pay. You need Node.js 22.12 or later for the commands, and no server: the run goes to a mock.
+
+<Steps>
+
+1. **Get the OpenAPI file.** Save [`coffee-shop.yaml`](https://rapidocui.com/specs/coffee-shop.yaml) in an empty folder. Its operations have the ids `listDrinks`, `placeOrder`, `payOrder` and `getOrder`: a workflow calls them by these names.
+
+2. **Write two steps.** Save this beside it:
+
+   ```yaml title="coffee.arazzo.yaml"
+   arazzo: 1.0.1
+   info:
+     title: Coffee order
+     version: 1.0.0
+   sourceDescriptions: # the OpenAPI files the steps call
+     - name: coffee
+       url: ./coffee-shop.yaml
+       type: openapi
+   workflows:
+     - workflowId: orderCoffee
+       summary: Order a coffee
+       steps:
+         - stepId: pickDrink
+           operationId: listDrinks # GET /drinks
+           outputs:
+             drinkId: $response.body#/0/id # keep the first drink's id
+         - stepId: placeOrder
+           operationId: placeOrder # POST /orders
+           requestBody:
+             contentType: application/json
+             payload:
+               drinkId: $steps.pickDrink.outputs.drinkId # and send it here
+           outputs:
+             orderId: $response.body#/id
+   ```
+
+   The steps run in the order they are written. `outputs` keeps a value from a response, and `$steps.<step>.outputs.<name>` uses it later. A step passes when its response has a 2xx status, unless you give it `successCriteria` of its own.
+
+3. **Say what happens when a call fails.** Add this to the end of the file. The first lines belong to `placeOrder`; then comes a third step, and the workflow's own output:
+
+   ```yaml title="coffee.arazzo.yaml (continued)"
+           onFailure:
+             - name: soldOut
+               type: goto # back to the menu
+               stepId: pickDrink
+               criteria:
+                 - condition: $statusCode == 409
+         - stepId: pay
+           operationId: payOrder
+           parameters:
+             - name: orderId
+               in: path
+               value: $steps.placeOrder.outputs.orderId
+           onFailure:
+             - name: terminalBusy
+               type: retry # wait a second, up to three times
+               retryAfter: 1
+               retryLimit: 3
+               criteria:
+                 - condition: $statusCode == 503
+       outputs:
+         orderId: $steps.placeOrder.outputs.orderId
+   ```
+
+   A failed step does what the first action whose criteria match says: `goto` another step, `retry`, or `end` the workflow. With no match, the workflow fails there.
+
+4. **Check it.**
+
+   ```bash
+   npx @rapidoc/cli validate coffee.arazzo.yaml
+   ```
+
+   A mistake comes with its line and a suggestion. Writing `output` for `outputs` in the payload gives:
+
+   ```text
+   coffee.arazzo.yaml:22:22  "$steps.pickDrink.output.drinkId": after the step id comes "outputs"
+   ```
+
+5. **Run it**, against a mock that answers from the OpenAPI file:
+
+   ```bash
+   npx -p @rapidoc/cli -p @rapidoc/mock rapidoc flow run coffee.arazzo.yaml --mock
+   ```
+
+   ```text
+   coffee.arazzo.yaml
+
+      orderCoffee
+        ok   pickDrink  GET /coffee/drinks  200  28 ms
+        ok   placeOrder  POST /coffee/orders  201  12 ms
+        ok   pay  POST /coffee/orders/id-11/payment  200  6 ms
+      orderCoffee passed  3 steps  47 ms
+
+   Workflows: 1 passed (1 run, 0.2 s)
+   ```
+
+</Steps>
+
+## See it as a diagram
+
+Put this page in the same folder, and open it through a local web server, such as `npx serve`: a page opened from disk can't read the files next to it.
+
+```html title="index.html"
+<script type="module" src="https://unpkg.com/rapidoc/dist/rapidoc-flow-min.js"></script>
+
+<rapi-flow arazzo-url="coffee.arazzo.yaml" allow-try="false" animate="tour"></rapi-flow>
+```
+
+`animate="tour"` plays every path the file describes: the order that succeeds, the drink that sells out, the payment that recovers and the one that gives up.
+
+> **Tip: Your own API**
+> Start from the calls a new integrator makes first. Your OpenAPI file needs an `operationId` on each operation you call; [Pairing](/docs/pairing/#api-sources) has the other ways to name one, and how to call several APIs from one file.
+
+## Next steps
+
+- [Quickstart](/docs/quickstart/): a workflow beside its API reference, run from the page.
+- [Animating Workflows](/docs/animation/): play one path or all of them.
+- [Running in CI](/docs/ci/): the same file as a test on every pull request.
+- [What runs](/docs/running/#what-runs): the parts of Arazzo RapiFlow supports.
+
+Source: https://flow.rapidocui.com/docs/first-arazzo-file/
+
+---
+
+# Request and Response Hooks
+
+> Change each request of a workflow run, such as signing it, read each response, and supply credentials, with one JavaScript module that works in <rapi-flow> and in rapidoc flow run.
+
+Hooks are three functions in a JavaScript module. The same module works in the browser, with `<rapi-flow>`, and in CI, with `rapidoc flow run`, because both call it from the same workflow runner.
+
+| Hook | Called | Can do |
+| :--- | :--- | :--- |
+| `beforeRequest(ctx)` | Before each request, retries included, after the credentials are applied | Change `ctx.request` in place (URL, headers, body), for instance to sign it. Return `false` to stop the run: the step fails as "stopped by beforeRequest". |
+| `afterResponse(ctx)` | After each response and its success criteria | Read only: log, measure or save bodies. It gets copies, so it can't change the response or turn a failure into a pass. |
+| `authenticate(info)` | The first time a step needs a security scheme's credentials, and again after a 401 | Return the credentials: `{ token }`, `{ apiKey }` or `{ username, password }`. See [Credentials from a hook](#credentials-from-a-hook). |
+
+All three may be async. A hook that throws fails its step and ends the workflow, with the hook's error as the reason, in the run panel and in the reports.
+
+## The context
+
+`beforeRequest` gets:
+
+| Field | What it holds |
+| :--- | :--- |
+| `workflowId`, `stepId`, `attempt` | Which step this is; `attempt` counts retries from 1. |
+| `operation` | The step's operation: `source`, `method`, `path` (or `url` for an `x-operation` step). |
+| `inputs` | The workflow's inputs (a copy). |
+| `request` | `{ url, method, headers, body }` as it will be sent. `body` is the text sent, such as the JSON. |
+
+`afterResponse` gets the same, plus:
+
+| Field | What it holds |
+| :--- | :--- |
+| `response` | `{ status, headers, body }`, the body parsed when it's JSON. |
+| `outcome` | `success` or `failure`, from the step's success criteria. |
+| `failedCriterion` | The criterion that failed, if any. |
+| `outputs` | The step's outputs, when it succeeded. |
+| `checks` | The [response checks](/docs/ci/#response-checks) of `rapidoc flow run`, each `{ check, passed, severity, message }`; empty in the browser. |
+
+A step of a workflow that a step calls also has `calledFrom: { workflowId, stepId }`.
+
+## Credentials from a hook
+
+Most runs need no hook for credentials: a fixed token comes from `RAPIDOC_FLOW_AUTH_<SCHEME>` in CI or from a paired `<rapi-doc>` in the browser, and a login step whose output feeds [`x-security`](/docs/extensions/) shows on the diagram. `authenticate` covers what those can't, such as a token from an identity provider or a vault, or one that expires during the run.
+
+It gets `{ schemeId, scheme, source, workflowId, reason }`. `reason` is `"start"` the first time a run needs that scheme; what it returns is kept and used by every workflow of the run. When a request with those credentials gets HTTP 401, it is called again with `reason: "unauthorized"`, and the request is sent once more with what it returns; a second 401 fails the step as usual, and the resend doesn't count as a retry. Returning nothing leaves the credentials to the environment or the paired element.
+
+```js title="flow-hooks.js"
+export async function authenticate({ schemeId, reason }) {
+  if (schemeId !== "bearerAuth") return undefined;
+  return { token: await fetchToken({ fresh: reason === "unauthorized" }) };
+}
+```
+
+A step with `x-security` sets its own credentials, so `authenticate` isn't called for it. What the hook returns is masked in the terminal and in every output file, like any credential.
+
+## Writing the module
+
+```js title="flow-hooks.js"
+export async function beforeRequest(ctx) {
+  // Sign every request to the payments API
+  if (ctx.operation.source === "payments") {
+    ctx.request.headers["X-Signature"] = await sign(ctx.request.method, ctx.request.url, ctx.request.body);
+  }
+}
+
+export function afterResponse(ctx) {
+  console.log(`${ctx.stepId} → ${ctx.response.status} (${ctx.outcome})`);
+}
+```
+
+Named exports and a default export with the functions both work. A hook that uses only `ctx` behaves the same in both places; one that reads `process.env` or `window` does not.
+
+## In CI
+
+Pass the module with `--hooks`, or set `RAPIDOC_FLOW_HOOKS`:
+
+```bash
+rapidoc flow run checkout.arazzo.yaml --hooks ./flow-hooks.js
+```
+
+A module that can't be loaded, or that exports none of the three hooks, stops the run with exit code 3. The HAR file records each request after `beforeRequest`, so it shows what was sent.
+
+## In the browser
+
+Set the module on the element's `hooks` property:
+
+```html
+<script type="module">
+  import * as hooks from "./flow-hooks.js";
+  document.querySelector("rapi-flow").hooks = hooks;
+</script>
+```
+
+A page that prefers events gets the same calls as two events, with the context as `e.detail`. Both are fired after the `hooks` property's functions:
+
+- `before-step`: before each request. `e.preventDefault()` stops the run, like `beforeRequest` returning `false`.
+- `after-step`: after each response and its success criteria.
+
+```js
+const flow = document.querySelector("rapi-flow");
+flow.addEventListener("before-step", (e) => {
+  e.detail.request.headers["X-Request-Id"] = crypto.randomUUID();
+});
+```
+
+Anything a hook uses in the browser, such as a signing key, is visible to the reader. Use hooks there only with keys the reader may see.
+
+Source: https://flow.rapidocui.com/docs/hooks/
+
+---
+
+# Pairing with 
+
+> How <rapi-flow> finds the APIs an Arazzo workflow calls, pairs with one <rapi-doc> or <rapi-doc-mini> per API, and links to a step.
+
+`<rapi-flow>` reads an Arazzo spec and draws its workflows. It works on its own, or takes each API's OpenAPI spec, server, credentials and mock from a `<rapi-doc>` or `<rapi-doc-mini>` on the page (see [Standalone or paired](/#standalone-or-paired)).
+
+## API sources
+
+An Arazzo spec names the APIs its steps call in `sourceDescriptions`. With `show-source-panel="true"`, `<rapi-flow>` shows where its documents come from, above the workflow. With one OpenAPI source, the usual case, the Arazzo spec and the OpenAPI spec are a pair of rows, **Arazzo** above **OpenAPI**. With several, the Arazzo spec's URL is above the list of **API sources**, each with its name (and its type when it is not `openapi`, such as another Arazzo spec). Each URL is the one actually read: `openapi-url`, the spec of the paired `<rapi-doc>`, or the source's URL taken relative to the Arazzo spec; a URL on the page's own site shows as its path. The panel is hidden by default; the box of `allow-arazzo-url-load` shows either way. The diagram's first box holds the workflow's **Inputs** alone. A diagram drawn without the element (the portal's `{% workflow %}` tag, `renderArazzoWorkflow`) lists them at the top of its first box instead, unless `showSources: false` is passed.
+
+A document can name several sources (the Petstore demo's `adopt-and-vaccinate` uses `shelters`, `appointments` and `clinic`). Then:
+
+- **Loading**: `<rapi-flow>` fetches every `openapi` source, its URL taken relative to the Arazzo spec. `arazzo` sources (other Arazzo specs) are listed but not loaded. A source that fails to load is listed under the diagram, and the steps on it show their `operationId` with "(not found)".
+- **Finding a step's operation**: an `operationId` is looked up in the sources in order, and the first that has it wins. When two APIs share an id, qualify it: `$sourceDescriptions.shipments.createShipment`. An `operationPath` (`{$sourceDescriptions.<name>.url}#/paths/...`) names its source.
+- **A single paired `<rapi-doc>`** shows one API: the **first** source (or the one whose OpenAPI spec it shows). `<rapi-flow>` takes that source from it (its processed OpenAPI spec, its selected server, its credentials) and loads the others itself. Clicking a step on another source does not scroll the reference, which does not have that operation. To show every API, pair one element per source (next section).
+- **Runs**: each source's requests go to the server selected in its paired element, else the first server of its own OpenAPI spec; `server-url` replaces the first source's. Credentials apply by security scheme id, across sources. An element's in-browser mock answers the steps on its own source; steps on a source with no paired element, or whose element does not mock, go to their servers. With `server-is-mock="true"`, those requests carry `Prefer: code=`, so a mock server that serves all the APIs (`rapidoc mock` serves a portal's APIs side by side) answers them.
+- **MCP export**: one manifest source per loaded API; a workflow tool's steps call each one at its own server.
+
+## One element per API
+
+`for` takes several ids separated by spaces, one element per OpenAPI source. Each element supplies its source's OpenAPI spec, server, credentials and mock, and clicking a step shows its operation in the element of its source. `<rapi-doc-mini>` suits this best: `<rapi-flow>` sets its `filter-operations` to the shown workflow's operations of its API, in step order, and updates it when the reader picks another workflow, so each mini lists just the calls the workflow makes.
+
+```html
+<rapi-flow arazzo-url="/workflows/adopt-and-vaccinate.arazzo.yaml" allow-arazzo-url-load="true"
+           for="shelters-api appointments-api clinic-api"></rapi-flow>
+
+<rapi-doc-mini id="shelters-api" arazzo-source="shelters" mock-server="true"></rapi-doc-mini>
+<rapi-doc-mini id="appointments-api" arazzo-source="appointments" mock-server="true"></rapi-doc-mini>
+<rapi-doc-mini id="clinic-api" arazzo-source="clinic" mock-server="true"></rapi-doc-mini>
+```
+
+- **Which element goes with which source**: the source its `arazzo-source` attribute names; else the source whose URL it has loaded (`spec-url`, resolved against the page, equal to the source URL resolved against the Arazzo spec); else the next source not taken, in document order. An element named for a source the document does not have is left alone, so a page can list elements for several Arazzo specs in one `for`.
+- **Loading**: with `allow-arazzo-url-load="true"`, `<rapi-flow>` loads each source into its element, so the elements need no `spec-url`: a `<rapi-doc>` loads it at once, a mini once its filter is set, so it is fetched filtered from the start. `<rapi-flow>` loads a mini's source itself too, to resolve every workflow's steps; a `<rapi-doc>`'s source is fetched only by the `<rapi-doc>`. Without the box, give each element its `spec-url`.
+- **Changing `for`**: `<rapi-flow>` pairs the elements again without loading the Arazzo spec again. Elements are paired after `after-load` fires, so an `after-load` listener can create the elements for the document's sources and set `for`. The [multi-API example](https://rapidocui.com/examples/arazzo-multi) writes its three minis in the page instead, each with `arazzo-source` and `spec-url`, for the Petstore demo's `adopt-and-vaccinate`.
+
+## Links to a step
+
+With `update-route="true"`, picking a workflow or clicking a step puts them in the address as query parameters:
+
+```text
+/docs/shipping?workflow=shipParcel&step=label
+```
+
+Opening that link shows the `shipParcel` workflow, selects `label`, scrolls its box into view and shows its operation in the paired element, once that element has loaded its OpenAPI spec. Unknown ids are ignored.
+
+- **Query parameters, not the hash**: `<rapi-doc>` keeps the hash (`#get-/pets`) for its operations and rewrites it as the reader scrolls, so the two never overwrite each other. A link can carry both: `?workflow=shipParcel&step=label#get-/shipments/{shipmentId}/label`.
+- **No history entries**: the address is replaced, as `<rapi-doc>` does, so Back leaves the page instead of stepping through clicks.
+- **Routers**: `history.state` is kept, so a single-page app's router (Vue Router, React Router) keeps its data. In a router's history mode both elements work as on a plain page. A hash-mode router owns the hash: set `update-route="false"` on `<rapi-doc>` there; `<rapi-flow>`'s parameters still work.
+- **One element per page**: the parameter names are fixed, so set it on one `<rapi-flow>` only.
+- A document loaded from the URL box drops the old step and shows its first workflow.
+
+Source: https://flow.rapidocui.com/docs/pairing/
+
+---
+
+# Quickstart
+
+> Run an Arazzo workflow in the browser in one HTML file: RapiFlow draws it above a RapiDoc API reference and runs each step against the in-browser mock.
+
+At the end, a workflow is drawn above its API reference, and you run it against a mock that answers from the OpenAPI spec. You need a browser and an internet connection: the page loads RapiDoc and RapiFlow from unpkg and the sample files from rapidocui.com, so you can open it directly from disk.
+
+<Steps>
+
+1. **Create an HTML file** that loads RapiDoc and RapiFlow, and points them at the Petstore's OpenAPI spec and its Arazzo spec (an [Arazzo spec](https://spec.openapis.org/arazzo/latest.html) describes multi-step workflows across the operations of OpenAPI specs):
+
+   ```html title="index.html"
+   <!doctype html>
+   <html lang="en">
+     <head>
+       <meta charset="utf-8" />
+       <title>Petstore workflows</title>
+       <script type="module" src="https://unpkg.com/rapidoc/dist/rapidoc-min.js"></script>
+       <script type="module" src="https://unpkg.com/rapidoc/dist/rapidoc-flow-min.js"></script>
+       <style>
+         rapi-doc { height: 100vh; }
+       </style>
+     </head>
+     <body>
+       <rapi-flow
+         arazzo-url="https://rapidocui.com/specs/petstore.arazzo.yaml"
+         workflow-id="adoptPet"
+         for="petstore"
+       ></rapi-flow>
+
+       <rapi-doc
+         id="petstore"
+         spec-url="https://rapidocui.com/specs/petstore.yaml"
+         mock-server="true"
+       ></rapi-doc>
+     </body>
+   </html>
+   ```
+
+   `for="petstore"` pairs the two: RapiFlow takes the OpenAPI spec, the server and the credentials from the `<rapi-doc>` with that id. `mock-server="true"` on that element makes the in-browser mock answer the workflow's requests.
+
+2. **Open it in a browser.** The `adoptPet` workflow is drawn as one box per step: find an available pet, check it, order it, read the order back. Each box shows the operation it calls, the values it passes on and where it goes on success or failure. The dropdown at the top of `<rapi-flow>` switches between the file's four workflows; `workflow-id` picks the one shown first. Click a step, then scroll down: the reference below shows its operation.
+
+3. **Press RUN WORKFLOW (Mock).** Leave the inputs as they are. The **Execution Log** adds a row for each step: the step, its method and URL, `HTTP 200` and ✓. Open a row to see the response (and, for `placeOrder`, the request body). At the end, the workflow's outputs appear: the pet's name, and the order's id and status.
+
+4. **Make a step retry.** Open **Mock Response Status**, type `503, 200` in the `placeOrder` row and run again. The first attempt at `placeOrder` gets a 503, and its row shows ✗ and `→ retry`. The step's `retry` action waits two seconds, and the second attempt gets a 200: its row shows ✓, and opening it shows `attempt 2`.
+
+5. **End the workflow early.** Clear the `placeOrder` row, type `404` in the **Every step** row and run once more: `findAvailable` fails, and its `onFailure` action ends the workflow there. Its row shows ✗ and opens to show the failed check and `→ end`, and an error saying the workflow failed at `findAvailable` takes the place of the outputs.
+
+</Steps>
+
+## Reading the diagram
+
+- **A box** is a step: its name, and the method and path of the operation it calls. The first box holds the workflow's inputs, the last its outputs.
+- **A solid arrow down** goes to the next step when a step passes.
+- **A line at the side** is a jump to another step (`goto`), with the action's name on it: green after a success, red after a failure.
+- **A dashed line** is a retry, with how often and how far apart: `retry 3× @ 1s`.
+- **A value from an earlier step** is written in the box that uses it, as `← from` and the step's name. No line is drawn for it.
+
+`view` sets how much each box shows. `minimal` has the operation only, `compact` adds the values it sends and its actions, and `expanded` adds what counts as success and every constant. `show-view-picker="true"` lets the reader choose.
+
+## Your own files
+
+- Set `spec-url` on `<rapi-doc>` to your OpenAPI spec.
+- Set `arazzo-url` on `<rapi-flow>` to an Arazzo spec ([write your first one](/docs/first-arazzo-file/)) that lists that OpenAPI spec in its `sourceDescriptions`, the OpenAPI specs the workflow calls. See [Pairing](/docs/pairing/).
+- Remove `workflow-id` to show the first workflow.
+- Serve the page and both files from a local web server: a page opened from disk can't read files next to it. Files on another domain need a server that allows cross-origin requests.
+
+> **Tip: Against the real API**
+> Remove `mock-server="true"` and the same run calls the API at the OpenAPI spec's server, from the browser, with the credentials entered in the reference's Authentication section. That API must allow cross-origin requests from your page.
+
+## Documents the page already has
+
+A page that reads its files itself (an attachment in a wiki, a file picker, an editor) hands them to `loadArazzo(arazzo, options)` instead of setting `arazzo-url`. Each document can be YAML or JSON text, or an object. `sources` gives the OpenAPI specs the Arazzo spec names, keyed by source name or by URL; a source not given is fetched as usual:
+
+```javascript
+const flow = document.querySelector('rapi-flow');
+await flow.loadArazzo(arazzoText, {
+  url: 'workflows/shop.arazzo.yaml', // the address its sources resolve against
+  sources: { shop: shopSpecText },   // or { './shop.yaml': shopSpecText }
+});
+```
+
+The promise resolves once the document is shown. With `allow-arazzo-url-load="true"`, `<rapi-flow>` hands each paired element its source; otherwise the page loads them, with `loadSpec(spec, { url })` (see [Pairing](/docs/pairing/)).
+
+## With a bundler
+
+Install `rapidoc` and replace the two script tags with these imports:
+
+```bash frame="terminal" title="terminal"
+npm install rapidoc
+```
+
+```javascript
+import 'rapidoc';
+import 'rapidoc/flow';
+```
+
+## Next steps
+
+- [Your First Arazzo File](/docs/first-arazzo-file/): write a workflow for your own API.
+- [Animating Workflows](/docs/animation/): play a workflow without sending a request.
+- [Running in CI](/docs/ci/): the same file as an API test.
+- [Pairing with `<rapi-doc>`](/docs/pairing/): workflows that call several APIs, one element per API, and links to a step.
+- [Running Workflows](/docs/running/): what runs, the mock's status codes, and running against [RapiMock](https://mock.rapidocui.com/).
+- [Arazzo Extensions](/docs/extensions/): credentials in the workflow, calls outside the API sources.
+- [Slots & Styling](/docs/styling/): your own header and footer, CSS parts and properties.
+- [API Reference](/docs/reference/): every attribute, method, event and slot of `<rapi-flow>`.
+- [RapiFlow example](https://rapidocui.com/examples/arazzo): four workflows beside a full API reference, to run in the browser.
+
+Source: https://flow.rapidocui.com/docs/quickstart/
+
+---
+
+# API Reference
+
+> Every attribute, method, event and slot of <rapi-flow>, read from the element's source.
+
+Everything `<rapi-flow>` takes and offers, read from the element's own source. How to use it is in the [Quickstart](/docs/quickstart/), [Pairing with `<rapi-doc>`](/docs/pairing/), [Running Workflows](/docs/running/) and [Slots & Styling](/docs/styling/). It ships in its own bundle, `rapidoc-flow-min.js`.
+
+<ElementReference tag="rapi-flow" section="filter" />
+
+## Attributes
+
+Set on the element in HTML, or changed at runtime with `setAttribute`.
+
+<ElementReference tag="rapi-flow" section="attributes" />
+
+## Methods
+
+<ElementReference tag="rapi-flow" section="methods" />
+
+## Events
+
+All events bubble and cross the shadow boundary.
+
+```js
+const flow = document.querySelector('rapi-flow');
+
+// A step was clicked: show its operation somewhere else on the page
+flow.addEventListener('step-click', (e) => {
+  console.log(e.detail.workflowId, e.detail.stepId, e.detail.operation);
+});
+
+// A run finished: one trace entry per step attempt
+flow.addEventListener('after-workflow', (e) => {
+  console.table(e.detail.trace);
+});
+```
+
+<ElementReference tag="rapi-flow" section="events" />
+
+## Slots
+
+<ElementReference tag="rapi-flow" section="slots" />
+
+Source: https://flow.rapidocui.com/docs/reference/
+
+---
+
+# Running Workflows
+
+> Run an Arazzo workflow from the page with <rapi-flow>, against the real API, the in-browser mock or a mock server, and which Arazzo features run.
+
+## Running a workflow
+
+The run panel under the diagram has the workflow's inputs (filled with their defaults), the credentials fields when the element is standalone, and **Run workflow**. While it runs, the step whose request is in flight is highlighted; each finished step adds a row to the **Execution Log**: its number, step, method and URL, HTTP status, how long it took and ✓ or ✗, and it opens to show the whole URL, the failed check, the request and the response. A row opens by itself when its step failed or when you click the step in the diagram; **Expand all** and **Collapse all** open or close every row. The workflow's outputs appear as JSON at the end.
+
+Above **Run workflow**, the panel says where the run's requests go, for each API the workflow calls: the in-browser mock of a paired element, the server selected in a paired element, `server-url`, or else the first server in the spec.
+
+Runs call the API from the reader's browser, as **Try** does, so a real API must allow cross-origin requests from the docs site.
+
+To change each request of a run, such as adding a header or signing it, or to read each response, give the element [hooks](/docs/hooks/).
+
+## Running against a mock
+
+A workflow is easiest to show and test before the API exists, or without touching real data.
+
+### The in-browser mock
+
+Turn on [`mock-server`](https://rapidocui.com/docs/rapidoc/mocking/in-browser/) on the paired elements. Every request of the run to their APIs is answered in the page from the OpenAPI spec's examples and schemas; the Execution Log's heading reads "Execution Log (mocked responses)" when every response was mocked; when only some were (a source with no mocking element), those entries say "mocked response" when opened. The mock answers 200 unless told otherwise: for APIs that answer 201 or 204, set `mock-server-status-code=""` on the element, so each operation gets its first 2xx response and the workflow's `$statusCode == 201` checks pass.
+
+```html
+<rapi-flow arazzo-url="/specs/petstore.arazzo.yaml" for="thedoc"></rapi-flow>
+<rapi-doc id="thedoc" spec-url="/specs/petstore.yaml" mock-server="true"></rapi-doc>
+```
+
+The run panel then has a **Mock Response Status** table: the status codes the mock answers with during that run, one row per step and an **Every step** row for the others.
+
+- Empty: the element's own setting (`mock-server-status-code`: 200 by default, the operation's first 2xx response when it is empty).
+- One code in the **Every step** row, such as `404`: every request of the run gets it. In the sample `adoptPet` workflow, a 404 on the first step takes its `onFailure` branch and ends the run.
+- A code on one step, such as `503, 200` on `placeOrder`: that step's first attempt gets 503 and its retry gets 200, while the other steps succeed. With several codes, a step takes the next code on each attempt, in turn; `random:200, 500` picks one at random for each attempt instead.
+- A step's [`x-mock-server-status-code`](/docs/extensions/#mock-status-codes-x-mock-server-status-code) in the Arazzo spec fills its row, so a workflow can ship with the failure scenario it demonstrates.
+
+The table sets each paired element's mock for that run only, per operation of its API, and puts the previous setting back afterwards. Pages can fill it from a script through the `statusCodes` property: `flow.statusCodes = { "*": "200", placeOrder: "503, 200" }`. A key set there, even to `""`, wins over the step's extension.
+
+### A mock server
+
+To run against a mock that behaves more like the real API (request validation, generated data, OAuth scope checks), start [`rapidoc mock`](https://mock.rapidocui.com/docs/getting-started/quickstart/) and point the run at it:
+
+```html
+<rapi-flow arazzo-url="/specs/petstore.arazzo.yaml" openapi-url="/specs/petstore.yaml"
+           server-url="http://localhost:4010/petstore" server-is-mock="true"></rapi-flow>
+```
+
+Or list the mock as a server in the OpenAPI spec and pick it in the paired element's server list. With OAuth, sign in through **Authorize** in `<rapi-doc>`, or paste a token into the standalone credentials field; the mock checks it like the real API would.
+
+With `server-is-mock="true"`, the same **Mock Response Status** table works here: each step's codes are sent as `Prefer: code=<status>`, which `rapidoc mock` honors. Without it, and with no paired element mocking, the table is not shown, since a real API ignores the header.
+
+## Viewing a recorded run
+
+A run of [`rapidoc flow run`](/docs/ci/) in CI can be looked at in any page with `<rapi-flow>`. Set `report-url` to the run's `report.json` or `run.har`:
+
+```html
+<rapi-flow arazzo-url="/workflows/checkout.arazzo.yaml"
+           report-url="/ci/flow-results/report.json"></rapi-flow>
+```
+
+The run panel is then the **Recorded run**: how the workflow ended, when, and every attempt's request and response. The diagram shows each step passed (green), failed (red) or not reached (faded), and its number of attempts. Clicking a step opens its entries in the log. The inputs form is hidden, since the recorded run used the inputs shown in it.
+
+**Run live** sets the recorded run aside: the panel is the **Live run**, with the inputs form, and runs in the browser as usual. Switching workflows stays live. **Show recorded run** brings the recording back. The two never mix: the diagram's colors always belong to the run the panel shows.
+
+| | Recorded run | Live run |
+| :--- | :--- | :--- |
+| Ran in | `rapidoc flow run`, in CI or on your machine | This page |
+| Requests went to | `--server`, `--mock` or the specs' servers, from that machine | The paired element's server or mock, `server-url`, or the spec's server, from the browser |
+| Kept in | `report.json`, `run.har`, `report.html` | The run panel, until the page reloads |
+
+A report holds every workflow of a run: the element shows the run of the workflow it shows, matched by workflow id and, when several files have one of that id, by the Arazzo file's path. `report.json` has more than `run.har`: the inputs, the outputs and the steps a run never reached. `junit.xml` isn't read: it holds no requests or responses.
+
+The dropdown above the diagram, labelled **Workflow**, picks one of the document's workflows. With a report, the workflow picker marks each workflow with how its run ended: ✓ passed, ✗ failed (the API's answer broke a check), ⚠ could not run (missing inputs, a server it can't reach, something in the file that can't run: it never got to test the API), – not reached, ○ not in the report (a run of some of the file's workflows, such as `flow run -w`), and they are counted: in the list, under **Workflow run report**, the report's file name and when the run started, a row per result (✓ 1 passed, ✗ 1 failed, ○ 14 not in the report); after the dropdown, on one line with the file name and the time. A workflow the report has no run of says so above its diagram, so a report of a few workflows doesn't read as the rest failing. To keep every workflow in sight, set `workflow-picker="sidebar"`: the workflows are listed, numbered in the document's order, in a column headed **Workflows** beside the diagram, each with its summary and its mark, and the dropdown goes away. The heading and the report's count stay at the top of the column while its rows scroll. Where the element is narrower than 720px, the dropdown comes back in its place. The column takes some 15rem from the diagram, so the default dropdown suits an element paired side by side with `<rapi-doc>`; the list suits a page of its own about one Arazzo file. Picking a workflow either way fires `workflow-change`. A page that offers the workflows itself, as `report.html` does with its cards, sets `workflow-picker="none"`: the element shows no picker, only the workflow's id, and the page sets `workflow-id`. A page that has its own heading for the workflow also sets `show-info="false"`, which hides the workflow's title, description and id.
+
+With `allow-report-drop="true"`, a report file dropped on the element is shown the same way. A page that has the report already, as text or parsed, calls `showReport(report, name)`. With `allow-try="false"`, no live run can start: the panel shows only the recorded run, as `report.html` does.
+
+## What runs
+
+| Arazzo feature | Runs |
+| :--- | :--- |
+| `inputs`, `outputs`, step `outputs` | Yes |
+| `$inputs`, `$steps.<id>.outputs`, `$workflows.<id>.outputs`, `$response.body#/pointer`, `$response.header`, `$statusCode` | Yes |
+| `successCriteria` with simple conditions (`==`, `!=`, `<`, `>`, `&&`, `||`) | Yes |
+| `regex` criteria, and `jsonpath` criteria with an RFC 9535 query (`$.items[?@.price < 10]`) | Yes |
+| `onSuccess` / `onFailure`: `end`, `goto`, `retry` with `retryAfter` and `retryLimit` | Yes |
+| `requestBody` with payload and replacements | Yes |
+| `xpath` criteria | Not yet |
+| [`x-security`](/docs/extensions/#credentials-in-the-workflow-x-security) on a workflow or step: API key, HTTP Basic, bearer | Yes |
+| `x-security` with HTTP Digest | No |
+| `x-allowReserved` on a step's query parameter, and the OpenAPI parameter's `allowReserved` | Yes |
+| [`x-operation`](/docs/extensions/#calls-outside-the-api-sources-x-operation): a step that calls a URL outside the sources | Yes |
+| A step that calls another workflow of the same document (`workflowId`), its parameters as that workflow's inputs and its outputs as `$outputs.<name>` | Yes |
+| A step that calls a workflow of another Arazzo document (`$sourceDescriptions.<name>.<workflowId>`, where `<name>` is a `type: arazzo` source), shared between files like a login | Yes |
+| Actions that go to another workflow, AsyncAPI sources | Not yet |
+
+A `type: arazzo` source is loaded relative to the file that names it, with its own OpenAPI sources and its own Arazzo sources, up to 16 files deep; a file that loads a file that loads it back is reported. Its workflow runs as a call within one file does, its steps resolved against its own file's sources. Its OpenAPI sources are the run's too: one that is the same file as a source already loaded shares that source's name and server, so a login file over the same API needs nothing more. The diagram labels the step with the other file and the workflow (`workflow ▸ auth.arazzo.yaml › login`); clicking it opens that file at that workflow, with a **Back to** button above the diagram that returns to the calling workflow.
+
+A `jsonpath` criterion holds when its query selects anything in the `context` value. A step that calls a workflow succeeds when that workflow does; its own steps show in the Execution Log only as the calling step. A step without `successCriteria` succeeds on a 2xx status; the first matching action runs; a run in the page stops after 50 steps (`rapidoc flow run` after `--max-steps`, 2,000 by default). `$workflows.<id>.outputs` reads a workflow that has run: `rapidoc flow run` runs a workflow's `dependsOn` first, while the page and an exported MCP server run one workflow at a time, where a step that reads a workflow that has not run fails and says so. A workflow that uses something not supported yet is still drawn, with a note that explains why it can't run.
+
+Source: https://flow.rapidocui.com/docs/running/
+
+---
+
+# Slots & Styling
+
+> Put your own markup in <rapi-flow>, style it with CSS parts, and read its properties.
+
+Every attribute, method and event of `<rapi-flow>` is on its [API reference](/docs/reference/) page, read from the element's source. All its events bubble and cross the shadow boundary (`composed`).
+
+## Slots
+
+Put your own markup at the top or bottom of the element with `slot="header"` or `slot="footer"`: a logo, a title, a server switch, links. It stays in the page's DOM, so the page's CSS styles it and its scripts find it, and it scrolls with the diagram. Its spacing is yours: the element adds none around it.
+
+```html
+<rapi-flow arazzo-url="/workflows/ship-a-parcel.arazzo.yaml" for="thedoc">
+  <div slot="header">
+    <img src="/logo.svg" alt="Petstore" height="28">
+  </div>
+  <p slot="footer">Questions? <a href="/support">Contact support</a>.</p>
+</rapi-flow>
+```
+
+| Slot | Where |
+| :--- | :--- |
+| `header` | At the top, above the source panel (the Arazzo spec's URL and API sources, with `show-source-panel="true"`). |
+| `footer` | At the bottom, below the run panel. |
+
+The [rapi-flow example](https://rapidocui.com/examples/arazzo) puts the `<rapi-flow>` logo and its Real / Mock server switch in the header slot; the [multi-API example](https://rapidocui.com/examples/arazzo-multi), the Petstore logo.
+
+## Styling
+
+`theme` and `color-scheme` work as on `<rapi-doc>`, and the element reads the same [CSS custom properties](https://rapidocui.com/docs/rapidoc/theming/overview/). Its CSS parts are named for the area they belong to, as the attributes are: the parts of the run panel start with `run-`, those of the animation with `animation-`.
+
+Like `<rapi-doc>`'s, every button also has the part `btn` and its style, `btn-primary` or `btn-outline`; every text field has `textbox`; and every heading has `heading` and its level, `heading-2` to `heading-4`. One rule styles all of them, in both elements:
+
+```css
+rapi-flow::part(btn),
+rapi-doc::part(btn) {
+  border-radius: 999px;
+}
+```
+
+| Area | Parts |
+| :--- | :--- |
+| Source panel (`show-source-panel="true"`) | `source-panel`, `arazzo-url` (the Arazzo spec's URL as text), `openapi-url` (each OpenAPI spec's URL), `source-list` (the list of API sources, when there are several) |
+| Loading by URL (`allow-arazzo-url-load="true"`) | `arazzo-url-form`, `arazzo-url-input`, `arazzo-url-load` (the **Load** button), `arazzo-url-error` |
+| The workflow's header | `workflow-header` (the row above the diagram), `workflow-picker` (the dropdown with its **Workflow** label), `workflow-select` (the dropdown), `workflow-title`, `workflow-description`, `view-picker` (the Minimal / Compact / Expanded buttons, with `show-view-picker="true"`), `back-button` (**Back to**, after opening a workflow of another Arazzo file from a step), `mcp-export` |
+| Sidebar (`workflow-picker="sidebar"`) | `workflow-list` |
+| Diagram | `diagram`, `message`, `problems` |
+| Run panel | `run-panel`, `run-inputs` (the inputs form), `run-target` (where a live run sends its requests), `run-button`, `run-stop`, `run-clear` (**Clear logs**), `run-log-toggle` (the Execution Log's **Expand all** / **Collapse all**) |
+| Recorded runs (`report-url`) | `report-tally` (the report's file name, when the run started, and how many of the listed workflows passed, failed and aren't in it), `not-run` (when the report has no run of the workflow), `run-live` and `run-recorded` (the buttons that switch between a live run and the recorded one), `run-report` (how the recorded run ended) |
+| [Animation](/docs/animation/#styling) | `animation`, `animation-label`, `animation-caption`, `animation-play`, `animation-replay`, `animation-speed`, `animation-pointer`, `animation-dot` |
+
+```css
+rapi-flow::part(diagram) {
+  max-height: 32rem;
+}
+```
+
+## Properties
+
+The element also exposes `arazzoDocument` (the parsed document), `workflowRuntimeSource`, which a paired `<rapi-doc>` uses to add workflow tools to its [MCP export](https://rapidocui.com/docs/mcp/server/#workflows-as-tools), the `statusCodes` property that fills the Mock Response Status table (see [Running against a mock](/docs/running/#running-against-a-mock)), and the `hooks` property that changes each request of a run and reads each response (see [Request and Response Hooks](/docs/hooks/)).
+
+Source: https://flow.rapidocui.com/docs/styling/
+
+---
+
+# Validating Arazzo
+
+> Check an Arazzo file with rapidoc validate before it runs, against the specification's schema, its runtime expressions, its operations and the rules the specification states in its text.
+
+`rapidoc validate` checks an Arazzo file without sending a request. Each problem comes with its file, line and column, and a suggestion when the name is a near miss.
+
+```bash
+npx @rapidoc/cli validate checkout.arazzo.yaml
+```
+
+```text
+checkout.arazzo.yaml
+   3 error(s):
+      checkout.arazzo.yaml:17:22  no operation "placeOrdr" in "shop": did you mean "placeOrder"?  (#/workflows/0/steps/0/operationId)
+      checkout.arazzo.yaml:30:20  refers to unknown step "placeOrdr": did you mean "placeOrder"?  (#/workflows/0/steps/1/parameters/0/value)
+      checkout.arazzo.yaml:33:20  "$steps.placeOrder.output.orderId": after the step id comes "outputs" ($steps.placeOrder.outputs.<name>)  (#/workflows/0/steps/1/parameters/1/value)
+```
+
+It is the same command that validates an OpenAPI spec: a file with a top-level `arazzo:` is checked as Arazzo. Its options and output formats are in the [validate reference](https://rapidocui.com/docs/cli/validate/).
+
+## What it checks
+
+| Check | Catches |
+| :--- | :--- |
+| The specification's JSON Schema, for Arazzo 1.0 and 1.1 | A missing required field, an unknown field (`summery`), a wrong type or value. |
+| Structure | Duplicate ids, a step with no target or with two, an action or `dependsOn` that names a step or workflow that isn't there. |
+| Runtime expressions | An expression written wrongly (`$steps.placeOrder.output.id`, `$statuscode`), or one that names a step, output, input, workflow, source description or component that doesn't exist. |
+| Operations | A step's `operationId` or `operationPath` that its OpenAPI document doesn't have; a workflow of another Arazzo file that the file doesn't have; for an AsyncAPI source, the operation and its `action`. |
+| Rules stated in the specification's text | See [below](#rules-the-schema-does-not-check). |
+
+A 1.0 document that uses what only Arazzo 1.1 has (`channelPath`, `in: querystring`, a selector object, `$self`) is told so, instead of only "unknown field".
+
+Input names are checked when the workflow's `inputs` schema lists its `properties` and allows no others. A request body's payload is sent as written, so a `$` of its own (`$5`, `$USD`) is left alone; only text that looks like a mistyped expression gets a warning.
+
+### Rules the schema does not check
+
+The specification states these in its text, and its JSON Schema lets them through:
+
+| Rule | Example of the mistake |
+| :--- | :--- |
+| A parameter is unique by `name` and `in` | Two `petId` path parameters on one step |
+| A `reference` resolves | `$components.parameters.missing` |
+| With more than one source description, `operationId` names its source | `createPet` for `$sourceDescriptions.petstore.createPet` |
+| `operationPath` and `channelPath` are a source and a JSON pointer | `/pets` for `{$sourceDescriptions.petstore.url}#/paths/~1pets/get` |
+| A step that calls a workflow has no `requestBody` | Its inputs go in `parameters` |
+| `dependsOn` names a step that exists | A `stepId` of the workflow, or `$workflows.<id>.steps.<stepId>` |
+| A parameter of an action has no `in` | It is an input of the workflow the action goes to |
+| A `jsonpath` condition is a query | `$.status == 'ok'` for `$[?@.status == 'ok']` |
+| `action` and `correlationId` are for AsyncAPI steps, which need an `action` | `action: send` on an OpenAPI step |
+| `$message` is for AsyncAPI steps, with a JSON pointer after `payload` | `$message.payload.id` for `$message.payload#/id` |
+
+> **Note: Where a published schema and the text disagree**
+> The text wins. A criterion's `type` written as an object in a 1.0 document, and a payload replacement's `value` of any JSON type in a 1.1 document, are valid, though the published schemas reject them.
+
+## Source descriptions
+
+A source description that is a local file is read, so each step's operation can be checked. One at an address is read only with `--remote`; without it, the steps that call it are not checked, and a warning says so.
+
+## Valid, but not run yet
+
+Arazzo that is valid but that RapiFlow does not run yet, such as an `xpath` criterion or an AsyncAPI step, is a warning that names the workflow, not an error. [What runs](/docs/running/#what-runs) has the list.
+
+## Before a run
+
+`rapidoc flow run` checks the expressions and the operations before it sends anything. A workflow with a mistake does not run, the run ends with exit code 3 ("could not run"), and the message names the first problems and points to `rapidoc validate` for the rest. A mistyped output name therefore never runs as an empty value.
+
+Mistakes the runner does not trip over, such as an `operationId` without its source's name in a file with two sources, are reported by `validate` only: the workflow still runs.
+
+## In CI
+
+Exit code 0 means no errors, 1 means errors (warnings alone pass), and 2 a wrong command line. `--format json` and `--format sarif` write the problems for other tools; SARIF shows them on a pull request's changed lines in GitHub code scanning.
+
+```yaml
+- run: npx @rapidoc/cli validate workflows/checkout.arazzo.yaml
+- run: npx -y -p @rapidoc/cli -p @rapidoc/mock rapidoc flow run workflows/checkout.arazzo.yaml --mock --output-dir flow-results
+```
+
+## In the page and the portal
+
+`<rapi-flow>` and the RapiDoc Portal build run the structure, expression and rule checks too, since they share the code: the element shows the errors with the diagram and gives the whole list in its `after-load` event (`e.detail.problems`), and the portal build prints them as warnings. The schema and the operations of other files are checked by the command only.
+
+Source: https://flow.rapidocui.com/docs/validating/
