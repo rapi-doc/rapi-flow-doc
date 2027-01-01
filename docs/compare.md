@@ -1,0 +1,58 @@
+# RapiFlow and Other Arazzo Tools
+
+> What RapiFlow does with an Arazzo file next to other Arazzo validators and runners, including what it does not do yet.
+
+Arazzo tools mostly do one of three things: validate a file, run its workflows, or draw them. RapiFlow does all three from one file, and shows a run on the diagram. This page says what it does, what it does not do yet, and how it sits next to the tools that also validate and run.
+
+## Validating and running
+
+The rows and the other tools' answers are those of [UseArazzo's comparison](https://usearazzo.com/compare/) of 15 December 2026, which tested each tool's current release; RapiFlow's column is ours, from the development version of `@rapidoc/cli` that follows 1.0.0. Check a tool's own documentation before you rely on a cell: every one of these projects is moving quickly.
+
+<span role="img" aria-label="Yes" title="Yes" style="color:#16a34a;font-weight:700;font-size:1.15em">✓</span> yes, <span role="img" aria-label="No" title="No" style="color:#dc2626;font-weight:700;font-size:1.15em">✕</span> no, <span role="img" aria-label="Partly" title="Partly" style="color:#d97706;font-weight:700;font-size:1.15em">~</span> partly. "Not documented" means the source gives no answer.
+
+| | RapiFlow | UseArazzo | Redocly CLI | Jentic |
+| :--- | :---: | :---: | :---: | :---: |
+| Validates Arazzo 1.0 | <span role="img" aria-label="Yes" title="Yes" style="color:#16a34a;font-weight:700;font-size:1.15em">✓</span> | <span role="img" aria-label="Yes" title="Yes" style="color:#16a34a;font-weight:700;font-size:1.15em">✓</span> | <span role="img" aria-label="Yes" title="Yes" style="color:#16a34a;font-weight:700;font-size:1.15em">✓</span> | <span role="img" aria-label="Yes" title="Yes" style="color:#16a34a;font-weight:700;font-size:1.15em">✓</span> |
+| Validates Arazzo 1.1 | <span role="img" aria-label="Yes" title="Yes" style="color:#16a34a;font-weight:700;font-size:1.15em">✓</span> | <span role="img" aria-label="Yes" title="Yes" style="color:#16a34a;font-weight:700;font-size:1.15em">✓</span> | <span role="img" aria-label="Yes" title="Yes" style="color:#16a34a;font-weight:700;font-size:1.15em">✓</span> | <span role="img" aria-label="No" title="No" style="color:#dc2626;font-weight:700;font-size:1.15em">✕</span> |
+| Runs workflows | <span role="img" aria-label="Yes" title="Yes" style="color:#16a34a;font-weight:700;font-size:1.15em">✓</span> | <span role="img" aria-label="Yes" title="Yes" style="color:#16a34a;font-weight:700;font-size:1.15em">✓</span> | <span role="img" aria-label="Yes" title="Yes" style="color:#16a34a;font-weight:700;font-size:1.15em">✓</span> | <span role="img" aria-label="Yes" title="Yes" style="color:#16a34a;font-weight:700;font-size:1.15em">✓</span> |
+| Runs Arazzo 1.1 workflows (AsyncAPI steps aside) | <span role="img" aria-label="Partly" title="Partly" style="color:#d97706;font-weight:700;font-size:1.15em">~</span> Some features | <span role="img" aria-label="Yes" title="Yes" style="color:#16a34a;font-weight:700;font-size:1.15em">✓</span> | <span role="img" aria-label="Partly" title="Partly" style="color:#d97706;font-weight:700;font-size:1.15em">~</span> Some features | Not documented |
+| Command line, for a terminal and CI | <span role="img" aria-label="Yes" title="Yes" style="color:#16a34a;font-weight:700;font-size:1.15em">✓</span> | <span role="img" aria-label="Yes" title="Yes" style="color:#16a34a;font-weight:700;font-size:1.15em">✓</span> | <span role="img" aria-label="Yes" title="Yes" style="color:#16a34a;font-weight:700;font-size:1.15em">✓</span> | <span role="img" aria-label="Yes" title="Yes" style="color:#16a34a;font-weight:700;font-size:1.15em">✓</span> |
+| Runs workflows from your own code | <span role="img" aria-label="No" title="No" style="color:#dc2626;font-weight:700;font-size:1.15em">✕</span> No documented API | <span role="img" aria-label="Yes" title="Yes" style="color:#16a34a;font-weight:700;font-size:1.15em">✓</span> | <span role="img" aria-label="No" title="No" style="color:#dc2626;font-weight:700;font-size:1.15em">✕</span> | <span role="img" aria-label="Yes" title="Yes" style="color:#16a34a;font-weight:700;font-size:1.15em">✓</span> |
+| Catches a typo in an expression's syntax (`.output.` for `.outputs.`) | <span role="img" aria-label="Yes" title="Yes" style="color:#16a34a;font-weight:700;font-size:1.15em">✓</span> | <span role="img" aria-label="Yes" title="Yes" style="color:#16a34a;font-weight:700;font-size:1.15em">✓</span> | <span role="img" aria-label="No" title="No" style="color:#dc2626;font-weight:700;font-size:1.15em">✕</span> | <span role="img" aria-label="Yes" title="Yes" style="color:#16a34a;font-weight:700;font-size:1.15em">✓</span> |
+| Catches a mistyped step name in an expression | <span role="img" aria-label="Yes" title="Yes" style="color:#16a34a;font-weight:700;font-size:1.15em">✓</span> | <span role="img" aria-label="No" title="No" style="color:#dc2626;font-weight:700;font-size:1.15em">✕</span> | <span role="img" aria-label="Yes" title="Yes" style="color:#16a34a;font-weight:700;font-size:1.15em">✓</span> | <span role="img" aria-label="No" title="No" style="color:#dc2626;font-weight:700;font-size:1.15em">✕</span> |
+| Catches a mistyped `operationId` | <span role="img" aria-label="Yes" title="Yes" style="color:#16a34a;font-weight:700;font-size:1.15em">✓</span> | <span role="img" aria-label="No" title="No" style="color:#dc2626;font-weight:700;font-size:1.15em">✕</span> | <span role="img" aria-label="Yes" title="Yes" style="color:#16a34a;font-weight:700;font-size:1.15em">✓</span> | <span role="img" aria-label="No" title="No" style="color:#dc2626;font-weight:700;font-size:1.15em">✕</span> |
+| Checks responses against the OpenAPI spec | <span role="img" aria-label="Yes" title="Yes" style="color:#16a34a;font-weight:700;font-size:1.15em">✓</span> | <span role="img" aria-label="No" title="No" style="color:#dc2626;font-weight:700;font-size:1.15em">✕</span> | <span role="img" aria-label="Yes" title="Yes" style="color:#16a34a;font-weight:700;font-size:1.15em">✓</span> | <span role="img" aria-label="No" title="No" style="color:#dc2626;font-weight:700;font-size:1.15em">✕</span> |
+| Custom validation rules | <span role="img" aria-label="No" title="No" style="color:#dc2626;font-weight:700;font-size:1.15em">✕</span> | <span role="img" aria-label="Yes" title="Yes" style="color:#16a34a;font-weight:700;font-size:1.15em">✓</span> | <span role="img" aria-label="Yes" title="Yes" style="color:#16a34a;font-weight:700;font-size:1.15em">✓</span> | <span role="img" aria-label="Yes" title="Yes" style="color:#16a34a;font-weight:700;font-size:1.15em">✓</span> |
+| Traces runs with OpenTelemetry | <span role="img" aria-label="No" title="No" style="color:#dc2626;font-weight:700;font-size:1.15em">✕</span> | <span role="img" aria-label="Yes" title="Yes" style="color:#16a34a;font-weight:700;font-size:1.15em">✓</span> | <span role="img" aria-label="No" title="No" style="color:#dc2626;font-weight:700;font-size:1.15em">✕</span> | <span role="img" aria-label="No" title="No" style="color:#dc2626;font-weight:700;font-size:1.15em">✕</span> |
+| Runs AsyncAPI steps | <span role="img" aria-label="No" title="No" style="color:#dc2626;font-weight:700;font-size:1.15em">✕</span> | <span role="img" aria-label="No" title="No" style="color:#dc2626;font-weight:700;font-size:1.15em">✕</span> | <span role="img" aria-label="No" title="No" style="color:#dc2626;font-weight:700;font-size:1.15em">✕</span> | <span role="img" aria-label="No" title="No" style="color:#dc2626;font-weight:700;font-size:1.15em">✕</span> |
+
+Spectral, Speakeasy's `openapi` and libopenapi also validate Arazzo; that comparison covers them.
+
+> **Note: Where RapiFlow is behind**
+> - **No library API.** `rapidoc flow run` is a command. The runtime behind it is the one `<rapi-flow>` and the MCP server use, but it is not documented for calling from your own code.
+>   - **No custom rules.** The validation rules are fixed. [Hooks](/docs/hooks/) change requests and responses of a run, not what is valid.
+>   - **No OpenTelemetry.** A run's record is its CTRF report and HAR file.
+>   - **Arazzo 1.1 runs in part.** Every 1.1 document validates, and `$workflows.<id>.steps.<stepId>` and the other 1.1 expressions are checked, but `in: querystring` parameters and AsyncAPI steps do not run.
+
+## In the page and around it
+
+These are not in that comparison, which covers validating and running. Other tools draw workflows too: Jentic's [Arazzo UI](https://jentic.com/product/arazzo-ui) is an open-source viewer with flow and sequence diagrams. We have not tested it against the list below.
+
+| | RapiFlow |
+| :--- | :--- |
+| Draws the workflow | A diagram of steps, branches, retries and the values passed between them, in the page with [`<rapi-flow>`](/docs/quickstart/) or as static SVG at build time in a [portal](https://portal.rapidocui.com/docs/configuration/workflows/). |
+| Runs in the reader's browser | A **Run workflow** button in the docs, with a log of every request and response, against the API or an [in-browser mock](/docs/running/#the-in-browser-mock). |
+| Ties each step to the API reference | Clicking a step scrolls a paired [`<rapi-doc>`](/docs/pairing/) to its operation; they share the server and the credentials. |
+| Shows a CI run on the diagram | [`report.html`](/docs/ci/#html-page) is one file with the failed step marked on the diagram and its request, response and failed check beside it. |
+| Brings its own stateful mock | [`--mock`](/docs/ci/#against-the-mock-with-no-server) starts RapiMock for the run, so workflows are tested before the API exists. |
+| Replays a failed run offline | [`rapidoc mock --har`](/docs/ci/#replaying-a-run) answers with the responses a run recorded. |
+| Serves workflows to AI agents | Each workflow is an [MCP tool](https://rapidocui.com/docs/mcp/server/#workflows-as-tools), from the same runtime. |
+| Reports in standard formats | CTRF, JUnit XML, HAR and SARIF: see [Standards and Conformance](/docs/conformance/). |
+
+## Conformance results
+
+On the [Arazzo conformance suite](/docs/conformance/#the-arazzo-conformance-suite), our own run of RapiFlow passes all 127 scored validation cases and all 14 scored execution cases. That page says how the run was made and how much weight to give it. For the other tools, the suite publishes its own results with each tool's version and test date; we don't copy them here, since a number is only as current as the release it was measured on.
+
+## Coming from Redocly Respect
+
+`rapidoc flow run` takes Respect's option names where the meaning is the same, so a Respect command line mostly needs only the command renamed. [Running in CI](/docs/ci/#options) lists the options and the differences, such as `--fill-requests` being off by default.
